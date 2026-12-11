@@ -32,7 +32,7 @@ import 'react-data-grid/lib/styles.css'
 import { PulseLoader } from 'react-spinners'
 import { FilterProvider, Filters } from './FilterProvider'
 import { useLocalFiltering } from './hooks/useLocalFiltering'
-import { Pagination, Props as PaginationProps } from './Pagination'
+import { FooterCount, Pagination, Props as PaginationProps } from './Pagination'
 import { PaginationControl, usePagination } from './hooks/usePagination'
 import { VisibilityContext, VisibilityProvider } from './VisibilityProvider'
 import { draftColumns, draftRowClass, draftRows } from './draft'
@@ -209,6 +209,11 @@ export type DataGridProps<Row extends RowDefinition> = Omit<
     setFilters?: (filters: Filters) => void
     pagination?: {
         enabled?: boolean
+        /**
+         * The rows per page the grid opens on (`DEFAULT_PAGE_SIZES.SMALL` when omitted). Under
+         * `remotePagination` it opens nothing, but it still names the size a reader has not changed:
+         * the pager stays drawn while the size in use is another, so it can be set back.
+         */
         defaultPageSize?: number
         remotePagination?: PaginationProps
         /** Footer wording ("Rows per page", "of"); applies to local and remote pagination alike. */
@@ -223,6 +228,11 @@ export type DataGridProps<Row extends RowDefinition> = Omit<
          * What the table holds, at the footer's LEFT end ("58 devices") — the counterpart of the
          * pager's own "1-25 of 58". It is called with the count the pager is counting, so the two
          * cannot disagree; the library has no i18n, so the caller words it.
+         *
+         * When every row fits on the first page at `defaultPageSize`, this count is the whole
+         * footer and the pager is not drawn; a grid that names none keeps its pager. With
+         * `enabled: false` it is drawn too, over every row after filtering, so a grid that does
+         * not page still says how much it holds.
          */
         totalLabel?: PaginationProps['totalLabel']
         /**
@@ -373,7 +383,7 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
         () => (refreshing && reportRefresh ? reportRefresh() : undefined),
         [refreshing, reportRefresh]
     )
-    const { pageSize, currentPage, setCurrentPage, setPageSize } = usePagination(
+    const { pageSize, defaultPageSize, currentPage, setCurrentPage, setPageSize } = usePagination(
         pagination?.defaultPageSize,
         pagination?.control
     )
@@ -793,6 +803,13 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
                         pagination.remotePagination?.rowsPerPageOptions
                     }
                     // its counts would say "0 of 0" under rows that are on their way
+                    hidden={drafting}
+                    openingPageSize={defaultPageSize}
+                />
+            ) : pagination?.totalLabel ? (
+                <FooterCount
+                    count={rowsFiltered.length}
+                    totalLabel={pagination.totalLabel}
                     hidden={drafting}
                 />
             ) : null}

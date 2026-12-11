@@ -179,3 +179,85 @@ describe('a grid inside a dialog', () => {
         expect(within(dialog).getByText(`${rows.length} items`)).toBeInTheDocument()
     })
 })
+
+describe('a grid inside a dialog whose rows fit on one page', () => {
+    const fewRows = rows.slice(0, 3)
+
+    it('still says how much it holds, and draws no pager', () => {
+        render(
+            <ThemeProvider theme={lightTheme}>
+                <DialogHost>
+                    <GridInDialog<Row>
+                        columnVisibilityKey='gridInDialogTest'
+                        rows={fewRows}
+                        columns={[{ key: 'name', name: 'Name' }]}
+                    />
+                </DialogHost>
+            </ThemeProvider>
+        )
+        const dialog = screen.getByRole('dialog')
+        const count = within(dialog).getByText('3 items')
+        expect(getComputedStyle(count).color).toBe(
+            getComputedStyle(colourProbe(lightTheme.surface.text)).color
+        )
+        expect(within(dialog).queryByRole('button', { name: /next page/i })).toBeNull()
+        expect(within(dialog).queryByText(/rows per page/i)).toBeNull()
+    })
+
+    it('keeps the pager while the reader shows more rows per page than it opened on', () => {
+        const manyRows = Array.from({ length: 58 }, (_, index) => ({
+            id: `m${index}`,
+            name: `Row ${index}`
+        }))
+        render(
+            <ThemeProvider theme={lightTheme}>
+                <DialogHost>
+                    <GridInDialog<Row>
+                        columnVisibilityKey='gridInDialogTest'
+                        rows={manyRows}
+                        columns={[{ key: 'name', name: 'Name' }]}
+                        paging={{
+                            mode: 'url',
+                            page: 0,
+                            onPageChange: vi.fn(),
+                            pageSize: 100,
+                            onPageSizeChange: vi.fn()
+                        }}
+                    />
+                </DialogHost>
+            </ThemeProvider>
+        )
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByText('58 items')).toBeInTheDocument()
+        expect(within(dialog).getByText(/rows per page/i)).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: /next page/i })).toBeDisabled()
+    })
+})
+
+describe('a grid inside a dialog that does not page', () => {
+    it('still says how much it holds', () => {
+        render(
+            <ThemeProvider theme={lightTheme}>
+                <DialogHost>
+                    <GridInDialog<Row>
+                        columnVisibilityKey='gridInDialogTest'
+                        rows={rows}
+                        columns={[{ key: 'name', name: 'Name' }]}
+                        paging={{ mode: 'off' }}
+                    />
+                </DialogHost>
+            </ThemeProvider>
+        )
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByText(`${rows.length} items`)).toBeInTheDocument()
+        expect(within(dialog).queryByRole('button', { name: /next page/i })).toBeNull()
+    })
+})
+
+/** A colour as the browser reports it, so a hex token compares with a computed `rgb()`. */
+const colourProbe = (colour: string): HTMLElement => {
+    const probe = document.createElement('span')
+    probe.style.color = colour
+    document.body.appendChild(probe)
+    return probe
+}

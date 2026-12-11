@@ -43,7 +43,13 @@ import {
 import { RowMenuReportContext } from './rowMenuContext'
 import { useRowGestures } from './useRowGestures'
 
-/** How a table pages — one discriminated choice, so two answers cannot be given at once. */
+/**
+ * How a table pages — one discriminated choice, so two answers cannot be given at once.
+ *
+ * Under `server` and `url` the table still OPENS at `GRID_PAGE_SIZE`, whatever `pageSize` the
+ * consumer passes. A `pageSize` that is another one (a reader's stored 100, say) keeps the pager
+ * drawn even when every row fits, so the reader can always set it back.
+ */
 export type CrudTablePaging =
     | ({ mode: 'server' } & CrudTablePagination)
     | { mode: 'off' }
@@ -51,6 +57,7 @@ export type CrudTablePaging =
           mode: 'url'
           page: number
           onPageChange: (page: number) => void
+          /** Rows per page; any size but `GRID_PAGE_SIZE` keeps the pager drawn, see above */
           pageSize: number
           onPageSizeChange: (pageSize: number) => void
           /** The sizes the footer's dropdown offers, when the four it offers by default are not the table's */
@@ -126,6 +133,7 @@ export type CrudTableSelection =
 /** Server-side pagination: the page the consumer is showing, and the way to change it. */
 export interface CrudTablePagination {
     total: number
+    /** Rows per page; any size but `GRID_PAGE_SIZE` keeps the pager drawn, see `CrudTablePaging` */
     pageSize: number
     currentPage: number
     onPageChange: (page: number) => void
@@ -182,9 +190,11 @@ export interface CrudTableProps<R extends RowDefinition> {
      * says so, because a table given two of them would have to let one lose silently.
      *
      *  - `{ mode: 'server', … }` — the server pages; the page number is the caller's.
-     *  - `{ mode: 'off' }` — a table known to be short. The footer is a fixed 80px of "Rows per
-     *    page: 25 · 1-1 of 1" and it dwarfs a two-row table; a consumer choosing this owes itself
-     *    the check that it still pages once the rows outgrow a screen.
+     *  - `{ mode: 'off' }` — every row in one scrolling body, never sliced into pages. The footer
+     *    is the `totalLabel` count alone, or nothing without one. Not needed to hide an idle pager:
+     *    with a `totalLabel`, the other modes draw the pager only while the rows outgrow the first
+     *    page or the page size is not `GRID_PAGE_SIZE`. A consumer choosing this owes itself the
+     *    check that the table stays short.
      *  - `{ mode: 'url', … }` — the grid slices the rows as it always has, but reads its page and
      *    its rows-per-page from the consumer, so a link opens on the page the sender was reading
      *    showing as many rows as they were.
@@ -221,8 +231,10 @@ export interface CrudTableProps<R extends RowDefinition> {
      * the pager is counting, which is the filtered total on a server-paged table and the rows in
      * hand on a locally-paged one, so the consumer never has to derive it a second time.
      *
-     * ⚠ It lives in the pagination footer, so a table with `paging: { mode: 'off' }` has nowhere to
-     * show it — the count appears with the pager or not at all.
+     * It is drawn in every paging mode, `off` included. While every row fits on the first page at
+     * the opening page size (`GRID_PAGE_SIZE`) it is the whole footer, in the same band the pager
+     * stands in, so the table's height budget is the same with or without the pager. A table that
+     * names none keeps its pager.
      */
     totalLabel?: (count: number) => string
     /**
@@ -570,10 +582,11 @@ export const CrudTable = <R extends RowDefinition>({
             noDataMessage={emptyState}
             pagination={
                 paging?.mode === 'off'
-                    ? { enabled: false }
+                    ? { enabled: false, totalLabel }
                     : paging?.mode === 'server'
                       ? {
                             enabled: true,
+                            defaultPageSize: GRID_PAGE_SIZE,
                             labels: paginationLabels,
                             totalLabel,
                             rowsPerPageOptions: paging.rowsPerPageOptions,

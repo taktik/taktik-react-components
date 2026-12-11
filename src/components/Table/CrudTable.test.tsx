@@ -183,6 +183,32 @@ describe('CrudTable', () => {
         expect(lastGrid.pagination?.rowsPerPageOptions).toBeUndefined()
     })
 
+    // A reader whose stored size is 100 keeps the pager, so they can always set it back
+    it("opens every paging mode at the table's own size, never the reader's stored one", () => {
+        renderTable({
+            paging: {
+                mode: 'server' as const,
+                total: 2,
+                pageSize: 100,
+                currentPage: 0,
+                onPageChange: vi.fn(),
+                onPageSizeChange: vi.fn()
+            }
+        })
+        expect(lastGrid.pagination?.defaultPageSize).toBe(GRID_PAGE_SIZE)
+
+        renderTable({
+            paging: {
+                mode: 'url' as const,
+                page: 0,
+                onPageChange: vi.fn(),
+                pageSize: 100,
+                onPageSizeChange: vi.fn()
+            }
+        })
+        expect(lastGrid.pagination?.defaultPageSize).toBe(GRID_PAGE_SIZE)
+    })
+
     it('paginates locally when the consumer gives no server pagination', () => {
         renderTable()
         expect(lastGrid.pagination?.enabled).toBe(true)
@@ -190,9 +216,8 @@ describe('CrudTable', () => {
         expect(lastGrid.pagination?.defaultPageSize).toBe(GRID_PAGE_SIZE)
     })
 
-    // The count at the footer's left end rides the pager, so it reaches BOTH paging shapes — and a
-    // table that turns the pager off has nowhere to put it.
-    it('hands the footer count to the grid, server-paged and locally paged alike', () => {
+    // Every table says how much it holds, whichever way it pages
+    it('hands the footer count to the grid in every paging mode', () => {
         const totalLabel = (count: number): string => `${count} devices`
         renderTable({ totalLabel })
         expect(lastGrid.pagination?.totalLabel).toBe(totalLabel)
@@ -212,7 +237,7 @@ describe('CrudTable', () => {
 
         renderTable({ totalLabel, paging: { mode: 'off' as const } })
         expect(lastGrid.pagination?.enabled).toBe(false)
-        expect(lastGrid.pagination?.totalLabel).toBeUndefined()
+        expect(lastGrid.pagination?.totalLabel).toBe(totalLabel)
     })
 
     it('applies the shared grid presentation, selection colours included', () => {
@@ -306,6 +331,21 @@ describe('CrudTable', () => {
             paging: {
                 mode: 'server' as const,
                 total: 60,
+                pageSize: 25,
+                currentPage: 0,
+                onPageChange: vi.fn(),
+                onPageSizeChange: vi.fn()
+            }
+        })
+        expect(lastGrid.columns[0]?.sortable).toBe(false)
+    })
+
+    it('strips it the same when the server total fits on one page', () => {
+        renderTable({
+            columns: [{ key: 'nameWithExtraInfos', name: 'Name', sortable: true }],
+            paging: {
+                mode: 'server' as const,
+                total: 2,
                 pageSize: 25,
                 currentPage: 0,
                 onPageChange: vi.fn(),

@@ -1,4 +1,5 @@
 import { css } from 'styled-components'
+import { Footer } from '../DataGrid/Pagination'
 
 /**
  * What the grid's pager needs from whatever hosts it: its COLOURS.
@@ -18,7 +19,7 @@ import { css } from 'styled-components'
  */
 export const gridPager = css`
     /* the footer's own text — the count at its left end, which is the grid's own plain text */
-    > div > div:has(> .MuiTablePagination-root) {
+    ${Footer} {
         color: ${({ theme }) => theme.surface.text};
     }
 
