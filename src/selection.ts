@@ -1,7 +1,4 @@
-/**
- * A selection after a row of it is toggled — the checkbox's own gesture, shared because a row CLICK
- * is that same gesture on every selectable table: a click ticks the row, a second click unticks it.
- */
+/** A selection after a row of it is toggled: the checkbox's own gesture. */
 export const toggledSelection = (selectedIds: readonly string[], toggledId: string): string[] =>
     selectedIds.includes(toggledId)
         ? selectedIds.filter((id) => id !== toggledId)
@@ -71,16 +68,19 @@ export const withoutIds = (
         ? { all: true, excludedIds: [...new Set([...selection.excludedIds, ...ids])] }
         : { all: false, ids: selection.ids.filter((id) => !ids.includes(id)) }
 
-/** The selection with this row in it: a pick in one mode, a lifted exclusion in the other. */
-export const withSelectedId = (selection: MatchingSelection, id: string): MatchingSelection =>
+/** The selection with these rows in it: picks in one mode, lifted exclusions in the other. */
+export const withSelectedIds = (
+    selection: MatchingSelection,
+    ids: readonly string[]
+): MatchingSelection =>
     selection.all
-        ? { all: true, excludedIds: selection.excludedIds.filter((excluded) => excluded !== id) }
-        : {
-              all: false,
-              ids: selection.ids.includes(id) ? [...selection.ids] : [...selection.ids, id]
-          }
+        ? { all: true, excludedIds: selection.excludedIds.filter((id) => !ids.includes(id)) }
+        : { all: false, ids: [...new Set([...selection.ids, ...ids])] }
 
-/** The row's checkbox gesture over a selection that may reach past the page. */
+export const withSelectedId = (selection: MatchingSelection, id: string): MatchingSelection =>
+    withSelectedIds(selection, [id])
+
+/** A selection that may reach past the page, after one record of it is toggled. */
 export const toggledMatching = (selection: MatchingSelection, id: string): MatchingSelection =>
     isSelected(selection, id) ? withoutIds(selection, [id]) : withSelectedId(selection, id)
 
@@ -92,9 +92,9 @@ export const selectedOnPage = (
 
 /**
  * The selection after the grid reports which of ITS rows are ticked. In `all` mode the unticked rows
- * of the page become exclusions and any exclusion the page names is lifted — which is what makes one
- * gesture (a row's checkbox, the header's select-all, a row click) mean the right thing in both
- * modes, with no second code path for the inverted one.
+ * of the page become exclusions and any exclusion the page names is lifted — which is what makes the
+ * header's select-all mean the right thing in both modes, with no second code path for the inverted
+ * one.
  */
 export const withPageSelection = (
     selection: MatchingSelection,

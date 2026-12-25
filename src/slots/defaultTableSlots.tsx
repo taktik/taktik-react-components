@@ -550,6 +550,7 @@ const GridCheckbox = styled(Checkbox)`
 const DefaultCheckbox = ({
     checked,
     indeterminate,
+    disabled,
     onChange,
     'aria-label': ariaLabel,
     tabIndex
@@ -557,6 +558,7 @@ const DefaultCheckbox = ({
     <GridCheckbox
         checked={checked}
         indeterminate={indeterminate}
+        disabled={disabled}
         // the shift key rides along so a range select works
         onChange={(event, isChecked) =>
             onChange?.(isChecked, (event.nativeEvent as globalThis.MouseEvent).shiftKey)

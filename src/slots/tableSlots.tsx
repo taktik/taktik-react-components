@@ -209,6 +209,7 @@ export interface TableCalloutProps {
 export interface TableCheckboxProps {
     checked?: boolean
     indeterminate?: boolean
+    disabled?: boolean
     /** `shiftKey` rides along, because that is how a grid selects a RANGE of rows. */
     onChange?: (checked: boolean, shiftKey: boolean) => void
     'aria-label'?: string

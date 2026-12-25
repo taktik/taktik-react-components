@@ -15,6 +15,7 @@ export const GridCheckbox = memo(
         checked,
         indeterminate,
         onChange,
+        disabled,
         tabIndex,
         'aria-label': ariaLabel
     }: RenderCheckboxProps) => {
@@ -29,6 +30,7 @@ export const GridCheckbox = memo(
                 checked={checked}
                 indeterminate={indeterminate}
                 onChange={report}
+                disabled={disabled}
                 aria-label={ariaLabel}
                 // The grid hands each cell the tab index its roving focus decided, and dropping it
                 // makes every row's checkbox a tab stop of its own: 25 rows, 25 stops between the

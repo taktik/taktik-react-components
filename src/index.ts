@@ -185,6 +185,8 @@ export {
     withoutIds
 } from './selection'
 export type { MatchingSelection } from './selection'
+export { clickModifiers, useSelectionClicks } from './selectionClicks'
+export type { ClickModifiers, SelectionClicks } from './selectionClicks'
 
 /**
  * The react-data-grid names a consumer of THIS package ends up holding — a sort state it keeps, a

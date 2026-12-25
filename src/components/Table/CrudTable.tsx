@@ -14,13 +14,14 @@ import styled from 'styled-components'
 import {
     ALL_MATCHING_SELECTED,
     idsSelection,
+    knownSelectedIds,
     NOTHING_SELECTED,
     selectedOnPage,
-    toggledSelection,
     withPageSelection,
     type MatchingSelection
 } from '../../selection'
-import { DataGrid, type DataGridRenderRowProps } from '../DataGrid/DataGrid'
+import { useSelectionClicks } from '../../selectionClicks'
+import { DataGrid, type DataGridRenderRowProps, type RowClick } from '../DataGrid/DataGrid'
 import { isDetailRow, type DataGridExpandable } from '../DataGrid/Expandable'
 import { withColumnOrder } from '../DataGrid/layout/withColumnOrder'
 import { useColumnOrder } from '../DataGrid/layout/useColumnOrder'
@@ -107,8 +108,23 @@ const controlledSort = (
  *    real full-set path exists — a delete-by-query, a paged export — because the reader is being
  *    offered an action over rows nobody can see.
  */
-export type CrudTableSelection =
-    | { mode: 'ids'; ids: string[]; onChange: (ids: string[]) => void }
+export type CrudTableSelection<R extends RowDefinition = RowDefinition> =
+    | {
+          mode: 'ids'
+          ids: string[]
+          onChange: (ids: string[]) => void
+          /**
+           * What a plain click on a row does. By default it picks that row alone, as in any list of
+           * files. `toggles` is for a picker, whose selection opens on a choice already made and is
+           * built search after search: a click that picked alone would throw the rest away.
+           */
+          rowClick?: 'picksAlone' | 'toggles'
+          /**
+           * The rows that may be picked; every row when unset. The others keep a disabled box, and
+           * no click, range or select-all reaches them. Memoise it.
+           */
+          isRowSelectable?: (row: R) => boolean
+      }
     | {
           mode: 'allMatching'
           value: MatchingSelection
@@ -171,7 +187,7 @@ export interface CrudTableProps<R extends RowDefinition> {
     /** Defaults to on when the consumer tracks a selection; set false to drop the checkbox column. */
     selectable?: boolean
     /** The selection this table reports outward, ids and handler together — see {@link CrudTableSelection}. */
-    selection?: CrudTableSelection
+    selection?: CrudTableSelection<R>
     /**
      * The ONE row the page is showing beside the grid, painted as a picked row is — for a table that
      * opens one record at a time and therefore declares no `selection` and carries no checkbox column.
@@ -180,9 +196,9 @@ export interface CrudTableProps<R extends RowDefinition> {
     activeRowId?: string
     /**
      * What a single click on a row does. Leave it unset for the house defaults: on a selectable
-     * table a click toggles the row's checkbox, and on a table that expands, expanding is what the
-     * grid does with a click by itself. Pass a handler only where a click must do something MORE
-     * than the default, or something else entirely (unselectable rows opening a details panel).
+     * table a click picks the row (alone, added with Ctrl or Cmd, up to it with Shift), and on a
+     * table that expands, expanding is what the grid does with a click by itself. Pass a handler
+     * only where a click must do something else entirely (unselectable rows opening a details panel).
      */
     onRowPrimaryAction?: (row: R) => void
     /**
@@ -332,7 +348,11 @@ export const CrudTable = <R extends RowDefinition>({
         dropWholeQuerySelection()
     }, [querySignature])
 
-    const pageIds = useMemo(() => rows.map((row) => row.id), [rows])
+    const isRowSelectable = selection?.mode === 'ids' ? selection.isRowSelectable : undefined
+    const pageIds = useMemo(
+        () => (isRowSelectable ? rows.filter(isRowSelectable) : rows).map((row) => row.id),
+        [rows, isRowSelectable]
+    )
     // What the grid shows as ticked. In allMatching mode that is the page's own share of a selection
     // which may reach much further — the band above the grid says how far.
     const selected = useMemo(
@@ -477,17 +497,45 @@ export const CrudTable = <R extends RowDefinition>({
         rows.length > shownPerPage &&
         idsSelected.length > shownPerPage
 
-    // A click is the checkbox's own gesture wherever the table has one — unless the row expands
-    // (that IS the click, and a click that also ticked would make opening a row an edit of the
-    // selection) or the consumer declared its own action.
-    const toggleRowSelection = useCallback(
-        (row: R): void => setSelected(toggledSelection(selected, row.id)),
-        [selected, setSelected]
+    const picked = useMemo(
+        () => matching ?? idsSelection(idsSelected ?? internalSelected),
+        [matching, idsSelected, internalSelected]
     )
+    const reportPicked = useCallback(
+        (next: MatchingSelection): void => {
+            if (reportMatching) {
+                reportMatching(next)
+            } else {
+                setSelected(knownSelectedIds(next) ?? [])
+            }
+        },
+        [reportMatching, setSelected]
+    )
+    const { click, tick } = useSelectionClicks(picked, reportPicked)
+    const clickToggles = selection?.mode === 'ids' && selection.rowClick === 'toggles'
+    const pickRow = useCallback(
+        (row: R, { modifiers, shownIds }: RowClick): void => {
+            if (isRowSelectable?.(row) !== false) {
+                click(row.id, { ...modifiers, toggle: modifiers.toggle || clickToggles }, shownIds)
+            }
+        },
+        [click, clickToggles, isRowSelectable]
+    )
+    const isRowSelectionDisabled = useMemo(
+        () => isRowSelectable && ((row: R): boolean => !isRowSelectable(row)),
+        [isRowSelectable]
+    )
+    const runDeclaredAction = useMemo(
+        () => onRowPrimaryAction && ((row: R): void => onRowPrimaryAction(row)),
+        [onRowPrimaryAction]
+    )
+    // A click picks wherever the table has a selection — unless the row expands (that IS the click,
+    // and a click that also picked would make opening a row an edit of the selection) or the
+    // consumer declared its own action.
     const primaryAction =
-        onRowPrimaryAction ?? (selectionEnabled && !expandable ? toggleRowSelection : undefined)
+        runDeclaredAction ?? (selectionEnabled && !expandable ? pickRow : undefined)
 
-    // The one place the house table answers a mouse: a click toggles, expands or opens per the rule
+    // The one place the house table answers a mouse: a click picks, expands or opens per the rule
     // above; RESTING on a value offers to copy it; a right-click opens the row's actions at the pointer.
     const {
         gridProps: rowGestures,
@@ -499,7 +547,8 @@ export const CrudTable = <R extends RowDefinition>({
         copiedBubble
     } = useRowGestures<R>({
         columns,
-        onRowPrimaryAction: primaryAction
+        onRowPrimaryAction: primaryAction,
+        onRowTick: selectionEnabled ? tick : undefined
     })
 
     /**
@@ -552,6 +601,7 @@ export const CrudTable = <R extends RowDefinition>({
             selectAllLabel={selectAllLabel}
             selectedRows={selectionEnabled ? selected : undefined}
             onSelectedRowsChange={selectionEnabled ? setSelected : undefined}
+            isRowSelectionDisabled={isRowSelectionDisabled}
             activeRowId={activeRowId}
             menuRowId={menuRowId}
             loading={loading}
@@ -640,12 +690,12 @@ export const CrudTable = <R extends RowDefinition>({
                 // The ids ARE the picks, so "all of them" is simply every row the grid holds — which
                 // is every row the query matched, and what the offer below hands back.
                 selection={
-                    idsSelected.length === rows.length
+                    idsSelected.length === pageIds.length
                         ? ALL_MATCHING_SELECTED
                         : idsSelection(idsSelected)
                 }
                 pickedCount={idsSelected.length}
-                total={rows.length}
+                total={pageIds.length}
                 onSelectAllMatching={() => reportIds(pageIds)}
                 onClear={() => reportIds([])}
             />

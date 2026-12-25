@@ -49,14 +49,19 @@ interface Row {
 }
 const rows: Row[] = [
     { id: 'a', name: 'Alpha' },
-    { id: 'b', name: 'Bravo' }
+    { id: 'b', name: 'Bravo' },
+    { id: 'c', name: 'Charlie' },
+    { id: 'd', name: 'Delta' }
 ]
 
-const actionsColumn = (onEdit = vi.fn()): RowActionsColumnDefinition<Row> =>
+const isNotCharlie = (row: Row): boolean => row.name !== 'Charlie'
+
+const actionsColumn = (deleteRow?: () => void): RowActionsColumnDefinition<Row> =>
     rowActionsColumn<Row>({
+        remove: deleteRow && { label: 'Delete', deleteRow },
         label: (row) => `Actions for ${row.name}`,
         items: () => [
-            { id: 'edit', name: 'edit', icon: <EditRoundedIcon />, onClick: onEdit },
+            { id: 'edit', name: 'edit', icon: <EditRoundedIcon />, onClick: vi.fn() },
             { id: 'copy', name: 'copy', icon: <EditRoundedIcon />, onClick: vi.fn() }
         ]
     })
@@ -73,7 +78,8 @@ const editableColumn = (gate?: ColumnDefinition<Row>['editable']): ColumnDefinit
 const columns = (
     withActions: boolean,
     editable = false,
-    editGate?: ColumnDefinition<Row>['editable']
+    editGate?: ColumnDefinition<Row>['editable'],
+    onDelete?: () => void
 ): ColumnDefinition<Row>[] => [
     { key: 'name', name: 'Name' },
     {
@@ -82,7 +88,7 @@ const columns = (
         renderCell: () => <button type='button'>Open</button>
     },
     ...(editable ? [editableColumn(editGate)] : []),
-    ...(withActions ? [actionsColumn()] : [])
+    ...(withActions ? [actionsColumn(onDelete)] : [])
 ]
 
 interface HostProps {
@@ -94,6 +100,9 @@ interface HostProps {
     /** What the editable column's own `editable` says — a gate that may refuse this row. */
     editGate?: ColumnDefinition<Row>['editable']
     onRowPrimaryAction?: (row: Row) => void
+    isRowSelectable?: (row: Row) => boolean
+    /** Closes the row's menu with its delete. */
+    onDelete?: () => void
 }
 
 const Host = ({
@@ -102,7 +111,9 @@ const Host = ({
     withActions = true,
     editable,
     editGate,
-    onRowPrimaryAction
+    onRowPrimaryAction,
+    isRowSelectable,
+    onDelete
 }: HostProps): ReactNode => {
     const [selectedIds, setSelectedIds] = useState<string[]>([])
     const [expandedIds, setExpandedIds] = useState<string[]>([])
@@ -113,9 +124,14 @@ const Host = ({
             <CrudTable<Row>
                 columnVisibilityKey='rowGesturesTest'
                 rows={rows}
-                columns={columns(withActions, editable, editGate)}
+                columns={columns(withActions, editable, editGate, onDelete)}
                 selectable={selectable}
-                selection={{ mode: 'ids', ids: selectedIds, onChange: setSelectedIds }}
+                selection={{
+                    mode: 'ids',
+                    ids: selectedIds,
+                    onChange: setSelectedIds,
+                    isRowSelectable
+                }}
                 onRowPrimaryAction={onRowPrimaryAction}
                 expandable={
                     expandable
@@ -252,6 +268,78 @@ describe('clicking a row', () => {
         stubSelection(cell)
         fireEvent.click(cell)
         expect(expansion()).toBe('')
+    })
+})
+
+describe('clicking several rows', () => {
+    const boxOf = (name: string): HTMLElement =>
+        within(screen.getByText(name).closest('[role="row"]') as HTMLElement).getByRole('checkbox')
+
+    it('moves the pick from row to row', () => {
+        render(<Host />)
+        fireEvent.click(screen.getByText('Alpha'))
+        fireEvent.click(screen.getByText('Charlie'))
+        expect(selection()).toBe('c')
+    })
+
+    it.each(['ctrlKey', 'metaKey'])('adds a row, or lets it go, with %s held', (key) => {
+        render(<Host />)
+        fireEvent.click(screen.getByText('Alpha'))
+        fireEvent.click(screen.getByText('Charlie'), { [key]: true })
+        expect(selection()).toBe('a,c')
+        fireEvent.click(screen.getByText('Alpha'), { [key]: true })
+        expect(selection()).toBe('c')
+    })
+
+    it('picks every row up to the one clicked with Shift held', () => {
+        render(<Host />)
+        fireEvent.click(screen.getByText('Alpha'))
+        fireEvent.click(screen.getByText('Charlie'), { shiftKey: true })
+        expect(selection()).toBe('a,b,c')
+    })
+
+    it('ranges between a row picked by its click and a box, either way', () => {
+        render(<Host />)
+        fireEvent.click(screen.getByText('Bravo'))
+        fireEvent.click(boxOf('Delta'), { shiftKey: true })
+        expect(selection()).toBe('b,c,d')
+
+        fireEvent.click(screen.getByText('Alpha'))
+        fireEvent.click(boxOf('Delta'))
+        fireEvent.click(screen.getByText('Charlie'), { shiftKey: true })
+        expect(selection()).toBe('a,d,c')
+    })
+
+    it('leaves out the rows that may not be selected, whatever the gesture', () => {
+        render(<Host isRowSelectable={isNotCharlie} />)
+        fireEvent.click(screen.getByText('Bravo'))
+        fireEvent.click(screen.getByText('Charlie'))
+        expect(selection()).toBe('b')
+        expect(boxOf('Charlie')).toBeDisabled()
+
+        fireEvent.click(screen.getByText('Delta'), { shiftKey: true })
+        expect(selection()).toBe('b,d')
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }))
+        expect(selection()).toBe('a,b,d')
+        expect(screen.getByRole('checkbox', { name: 'Select all' })).toBeChecked()
+    })
+
+    // The browser selects the text between two clicks when Shift is held
+    it('selects no text with Shift held', () => {
+        render(<Host />)
+        const cell = screen.getByText('Charlie')
+        expect(fireEvent.mouseDown(cell, { shiftKey: true })).toBe(false)
+        expect(fireEvent.mouseDown(cell)).toBe(true)
+    })
+
+    it('still picks the range over text the reader had selected', () => {
+        render(<Host />)
+        const cell = screen.getByText('Charlie')
+        fireEvent.click(screen.getByText('Bravo'))
+        stubSelection(cell)
+        fireEvent.click(cell, { shiftKey: true })
+        expect(selection()).toBe('b,c')
     })
 })
 
@@ -468,6 +556,45 @@ describe('resting on a row’s text', () => {
         expect(selection()).toBe('a')
     })
 
+    // Its panel opening redraws the page under a pointer that has not moved
+    it('arms nothing after a click until the pointer moves', async () => {
+        hoveredText.value = 'Alpha'
+        render(<Host />)
+        const line = screen.getByText('Alpha')
+        lastHovered.element = line
+        fireEvent.mouseOver(line, { clientX: 5, clientY: 5 })
+        await act(async () => {
+            fireEvent.click(line, { clientX: 5, clientY: 5 })
+        })
+        fireEvent.mouseOver(line, { clientX: 5, clientY: 5 })
+        act(() => {
+            vi.advanceTimersByTime(COPY_DWELL_MS)
+        })
+        expect(cue()).not.toBeInTheDocument()
+
+        fireEvent.mouseMove(line, { clientX: 6, clientY: 5 })
+        act(() => {
+            vi.advanceTimersByTime(COPY_DWELL_MS)
+        })
+        expect(cue()).toBeInTheDocument()
+    })
+
+    it.each(['shiftKey', 'ctrlKey', 'metaKey'])(
+        'leaves the armed click to the selection with %s held',
+        async (key) => {
+            hoveredText.value = 'Alpha'
+            render(<Host />)
+            const line = screen.getByText('Alpha')
+            rest(line)
+            await act(async () => {
+                fireEvent.click(line, { [key]: true })
+            })
+            expect(writeText).not.toHaveBeenCalled()
+            expect(selection()).toBe('a')
+            expect(cue()).not.toBeInTheDocument()
+        }
+    )
+
     // The armed line is armed, and its neighbours are not
     it('leaves a click elsewhere in the row to the row', async () => {
         hoveredText.value = 'Alpha'
@@ -632,6 +759,39 @@ describe('right-clicking a row', () => {
         await rightClick(screen.getByText('Alpha'))
         await userEvent.click(await screen.findByRole('menuitem', { name: 'edit' }))
         expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    it('offers to copy the value it lands on, ahead of the delete', async () => {
+        hoveredText.value = 'aa:bb:cc:00:11:22'
+        render(<Host onDelete={vi.fn()} />)
+        const line = screen.getByText('Alpha')
+        lastHovered.element = line
+        await rightClick(line)
+
+        const names = (await screen.findAllByRole('menuitem')).map((item) => item.textContent)
+        expect(names).toEqual(['edit', 'copy', 'Copy value', 'Delete'])
+
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Copy value' }))
+        expect(writeText).toHaveBeenCalledWith('aa:bb:cc:00:11:22')
+        expect(await screen.findByRole('status')).toHaveTextContent('Copied to the clipboard')
+        expect(selection()).toBe('')
+    })
+
+    it('offers no copy beside a value', async () => {
+        render(<Host />)
+        await rightClick(screen.getByText('Alpha'))
+        await screen.findByRole('menu')
+        expect(screen.queryByRole('menuitem', { name: 'Copy value' })).not.toBeInTheDocument()
+    })
+
+    it('offers the copy alone on a table without row actions', async () => {
+        hoveredText.value = 'Alpha'
+        render(<Host withActions={false} />)
+        const line = screen.getByText('Alpha')
+        lastHovered.element = line
+        await rightClick(line)
+        expect(await screen.findAllByRole('menuitem')).toHaveLength(1)
+        expect(screen.getByRole('menuitem', { name: 'Copy value' })).toBeInTheDocument()
     })
 
     // Nothing to offer, so the browser's own menu is what the user gets — as anywhere else on the page

@@ -6,7 +6,9 @@ import type {
     CellMouseArgs,
     CellMouseEvent
 } from 'react-data-grid'
-import { useTableSlots } from '../../slots'
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded'
+import { NO_MODIFIERS } from '../../selectionClicks'
+import { useTableSlots, type TableMenuItem } from '../../slots'
 import {
     cueAnchor,
     hoveredLineAt,
@@ -15,14 +17,19 @@ import {
     type ArmedLine,
     type ArmSignal
 } from '../DataGrid/copy'
-import type { DataGridRowGestures } from '../DataGrid/DataGrid'
+import type { DataGridRowGestures, RowClick } from '../DataGrid/DataGrid'
 import { clickBelongsToRow } from '../DataGrid/Expandable'
 import type { ColumnDefinition, RowDefinition } from '../DataGrid/types'
 import { CopiedBubble } from './CopiedBubble'
 import { CopyCue } from './CopyCue'
 import { ACTIONS_COLUMN_KEY, rowMenuItems } from './rowActions'
 import type { RowMenuReport } from './rowMenuContext'
-import { releaseTabFromGrid, useClickToCopyLabel, useCopiedLabel } from './useGridPresentation'
+import {
+    releaseTabFromGrid,
+    useClickToCopyLabel,
+    useCopiedLabel,
+    useCopyValueLabel
+} from './useGridPresentation'
 
 /** The kebab does not fill its cell — a click in the padding beside it is that column's, not the row's. */
 const EXCLUDED_COLUMNS = [ACTIONS_COLUMN_KEY]
@@ -94,11 +101,54 @@ export interface RowGesturesOptions<R extends RowDefinition> {
     /** The table's own columns — where a right-click finds the row's actions. */
     columns: ColumnDefinition<R>[]
     /**
-     * What a click does on this table. On a selectable table that is the checkbox's own toggle
-     * (`CrudTable` defaults it); a table that EXPANDS its rows passes nothing — expanding is what
-     * the grid does with a click by itself.
+     * What a click does on this table. On a selectable table that is picking the row (`CrudTable`
+     * defaults it); a table that EXPANDS its rows passes nothing — expanding is what the grid does
+     * with a click by itself.
      */
-    onRowPrimaryAction?: (row: R) => void
+    onRowPrimaryAction?: (row: R, click: RowClick) => void
+    /** What a row's checkbox does; absent, the grid's own selection answers it. */
+    onRowTick?: DataGridRowGestures<R>['onTick']
+}
+
+/** A row's menu, open where it was right-clicked. */
+interface OpenRowMenu<R> {
+    row: R
+    top: number
+    left: number
+    /** The value the right-click landed on, which the menu offers to copy. */
+    line?: ArmedLine
+}
+
+/** The line whose glyphs are at a point, where this row lets its text be copied. */
+const copyableLineAt = <R extends RowDefinition>(
+    { x, y }: { x: number; y: number },
+    row: R,
+    columns: readonly CalculatedColumn<R, unknown>[]
+): ArmedLine | undefined => {
+    const found = hoveredLineAt(x, y)
+    const column = found && columnOf(found.element, columns)
+    if (
+        !found ||
+        !column ||
+        typeof navigator.clipboard?.writeText !== 'function' ||
+        !clickBelongsToRow(row, column.key, found.element, EXCLUDED_COLUMNS) ||
+        // Text the reader selected themselves is theirs, and the browser's own Copy is that gesture
+        selectionUnderPointer(found.element)
+    ) {
+        return undefined
+    }
+    // The hint is anchored to the LINE's own box, never to the pointer
+    return {
+        ...found,
+        ...cueAnchor(found.element.getBoundingClientRect(), headerFloor(found.element))
+    }
+}
+
+/** The row's entries with this one among them: ahead of the delete, which closes every row menu. */
+const withCopyEntry = (entries: TableMenuItem[], copy: TableMenuItem): TableMenuItem[] => {
+    const deleteAt = entries.findIndex(({ danger }) => danger)
+    const at = deleteAt === -1 ? entries.length : deleteAt
+    return [...entries.slice(0, at), { ...copy, divider: at > 0 }, ...entries.slice(at)]
 }
 
 export interface RowGestures<R extends RowDefinition> {
@@ -142,8 +192,8 @@ export interface RowGestures<R extends RowDefinition> {
 /**
  * The mouse gestures a grid row answers, wired once for every table:
  *
- * - **one click** runs the row's primary action, immediately — toggling the row's selection on a
- *   selectable table, expanding the row where the table expands, or opening the record where
+ * - **one click** runs the row's primary action, immediately — picking the row on a selectable
+ *   table, expanding the row where the table expands, or opening the record where
  *   unselectable rows show one in a panel. A table with no primary action leaves a click meaning what
  *   it always meant, which is nothing but focusing the cell.
  * - **resting the pointer ON A VALUE'S GLYPHS** for {@link COPY_DWELL_MS} ARMS that line: a "Click to
@@ -154,7 +204,8 @@ export interface RowGestures<R extends RowDefinition> {
  *   arms NOTHING: it is the rendered text that answers, never the box around it. Leaving the line
  *   disarms at once, and a quick click that never waited is an ordinary click.
  * - **right click** opens that row's own kebab menu where the pointer is — the same items, read off
- *   the actions column the consumer already declared. A row with no actions keeps the browser's menu.
+ *   the actions column the consumer already declared. On a value's glyphs it also offers to copy that
+ *   value. A row with nothing to offer keeps the browser's menu.
  *
  * WHERE a gesture counts is `clickBelongsToRow`, not a second rule written here, and the dwell asks
  * it too: the checkbox cell, the expander chevron, the kebab column and any control inside a cell
@@ -163,12 +214,11 @@ export interface RowGestures<R extends RowDefinition> {
  */
 export const useRowGestures = <R extends RowDefinition>({
     columns,
-    onRowPrimaryAction
+    onRowPrimaryAction,
+    onRowTick
 }: RowGesturesOptions<R>): RowGestures<R> => {
     const { MenuSurface } = useTableSlots()
-    const [menuFor, setMenuFor] = useState<{ row: R; top: number; left: number } | undefined>(
-        undefined
-    )
+    const [menuFor, setMenuFor] = useState<OpenRowMenu<R> | undefined>(undefined)
     const closeMenu = useCallback((): void => setMenuFor(undefined), [])
     const [kebabRowId, setKebabRowId] = useState<string | undefined>(undefined)
     // A close reported for a row whose menu is no longer the open one changes nothing: opening a
@@ -180,6 +230,7 @@ export const useRowGestures = <R extends RowDefinition>({
     )
     const copiedLabel = useCopiedLabel()
     const clickToCopyLabel = useClickToCopyLabel()
+    const copyValueLabel = useCopyValueLabel()
     // `nonce` distinguishes one copy from the next, which is what remounts the bubble
     const [copied, setCopied] = useState<{ nonce: number; top: number; left: number } | undefined>(
         undefined
@@ -201,6 +252,8 @@ export const useRowGestures = <R extends RowDefinition>({
     const over = useRef<{ row: R; columns: readonly CalculatedColumn<R, unknown>[] } | undefined>(
         undefined
     )
+    /** Where the last click landed, until the pointer moves away from there. */
+    const clickedAt = useRef<{ x: number; y: number } | undefined>(undefined)
 
     const stopDwell = useCallback((): void => {
         if (dwell.current !== undefined) {
@@ -238,39 +291,25 @@ export const useRowGestures = <R extends RowDefinition>({
         if (!at || !context) {
             return
         }
-        const found = hoveredLineAt(at.x, at.y)
-        const column = found && columnOf(found.element, context.columns)
-        const eligible =
-            !!found &&
-            typeof navigator.clipboard?.writeText === 'function' &&
-            !!column &&
-            clickBelongsToRow(context.row, column.key, found.element, EXCLUDED_COLUMNS) &&
-            // Text the reader selected themselves is theirs, and the browser's own Copy is that gesture
-            !selectionUnderPointer(found.element)
-        signal({
-            on: 'settle',
-            // The hint is anchored to the LINE's own box, never to the pointer
-            line:
-                eligible && found
-                    ? {
-                          ...found,
-                          ...cueAnchor(
-                              found.element.getBoundingClientRect(),
-                              headerFloor(found.element)
-                          )
-                      }
-                    : undefined
-        })
+        signal({ on: 'settle', line: copyableLineAt(at, context.row, context.columns) })
     }, [signal])
 
     /**
      * Any pointer movement restarts the wait: the gesture is "the pointer has been still on a value",
      * and stillness is the only thing a timer can measure. It is also what makes sliding from a cell's
      * blank half onto its text arm — the two are one element, so nothing is entered or left.
+     *
+     * A click ends the wait until the pointer moves: it often redraws the page under a pointer that
+     * has not moved (a panel opens beside the table), and a browser reports that as a movement too.
      */
     const track = useCallback(
         (event: MouseEvent<HTMLElement>): void => {
-            pointer.current = { x: event.clientX, y: event.clientY }
+            const { clientX: x, clientY: y } = event
+            if (clickedAt.current?.x === x && clickedAt.current.y === y) {
+                return
+            }
+            clickedAt.current = undefined
+            pointer.current = { x, y }
             stopDwell()
             dwell.current = window.setTimeout(settle, COPY_DWELL_MS)
         },
@@ -321,14 +360,29 @@ export const useRowGestures = <R extends RowDefinition>({
     /** Nothing is left running when the table goes away. */
     useEffect(() => stopDwell, [stopDwell])
 
+    const copyLine = useCallback(({ text, top, left }: ArmedLine): void => {
+        navigator.clipboard
+            .writeText(text)
+            // A refused clipboard says nothing: the row was not going to change either way
+            .then(() => setCopied((previous) => ({ nonce: (previous?.nonce ?? 0) + 1, top, left })))
+            .catch(() => undefined)
+    }, [])
+
     /**
      * The armed click. It is the only click this layer claims, and it claims it exactly once — the
      * cue promised one copy, so the line disarms and the next click on it selects as usual.
      */
     const onCellClick = useCallback(
         (_args: CellMouseArgs<R>, event: CellMouseEvent): void => {
+            stopDwell()
+            clickedAt.current = { x: event.clientX, y: event.clientY }
             const line = current.current
             if (!line || !staysOnLine(line, event.target)) {
+                return
+            }
+            // A key held down says what this click is for: the selection
+            if (event.shiftKey || event.ctrlKey || event.metaKey) {
+                signal({ on: 'leave' })
                 return
             }
             // The press may have become a text-selection drag since the line armed — nothing disarms
@@ -337,21 +391,14 @@ export const useRowGestures = <R extends RowDefinition>({
             if (selectionUnderPointer(event.target)) {
                 return
             }
-            const { text, top, left } = line
             // The cell still takes focus, so arrow-key walking continues from where the pointer was
             // — the grid activates it on the press that opened this click. Only the ROW's own
             // action is claimed.
             event.preventGridDefault()
             signal({ on: 'copy' })
-            navigator.clipboard
-                .writeText(text)
-                // A refused clipboard says nothing: the row was not going to change either way
-                .then(() =>
-                    setCopied((previous) => ({ nonce: (previous?.nonce ?? 0) + 1, top, left }))
-                )
-                .catch(() => undefined)
+            copyLine(line)
         },
-        [signal]
+        [copyLine, signal, stopDwell]
     )
 
     const onDragStart = useCallback((): void => {
@@ -394,16 +441,13 @@ export const useRowGestures = <R extends RowDefinition>({
             // Space scrolls the page and Enter opens the grid's own cell editor
             event.preventDefault()
             event.preventGridDefault()
-            onRowPrimaryAction(args.row)
+            onRowPrimaryAction(args.row, { modifiers: NO_MODIFIERS, shownIds: [args.row.id] })
         },
         [onRowPrimaryAction]
     )
 
     const onCellContextMenu = useCallback(
         (args: CellMouseArgs<R>, event: CellMouseEvent): void => {
-            if (!rowMenuItems(columns, args.row).length) {
-                return
-            }
             if (!clickBelongsToRow(args.row, args.column.key, event.target, EXCLUDED_COLUMNS)) {
                 return
             }
@@ -412,10 +456,17 @@ export const useRowGestures = <R extends RowDefinition>({
             if (selectionUnderPointer(event.target)) {
                 return
             }
+            const line = copyableLineAt({ x: event.clientX, y: event.clientY }, args.row, [
+                args.column
+            ])
+            if (!line && !rowMenuItems(columns, args.row).length) {
+                return
+            }
             event.preventDefault()
-            setMenuFor({ row: args.row, top: event.clientY, left: event.clientX })
+            disarm()
+            setMenuFor({ row: args.row, top: event.clientY, left: event.clientX, line })
         },
-        [columns]
+        [columns, disarm]
     )
 
     // Stable while its handlers are: the grid hands these to every row it renders, and a fresh
@@ -424,19 +475,32 @@ export const useRowGestures = <R extends RowDefinition>({
         () => ({
             rowGestures: {
                 onClick: onRowPrimaryAction,
+                onTick: onRowTick,
                 excludedColumns: EXCLUDED_COLUMNS
             },
             onCellContextMenu,
             onCellClick,
             onCellKeyDown
         }),
-        [onRowPrimaryAction, onCellContextMenu, onCellClick, onCellKeyDown]
+        [onRowPrimaryAction, onRowTick, onCellContextMenu, onCellClick, onCellKeyDown]
     )
 
     const rowHover = useMemo(
         () => ({ onMouseOver, onMouseMove: track, onMouseLeave: disarm, onDragStart }),
         [onMouseOver, track, disarm, onDragStart]
     )
+
+    const menuEntries = ({ row, line }: OpenRowMenu<R>): TableMenuItem[] => {
+        const entries = rowMenuItems(columns, row)
+        return line
+            ? withCopyEntry(entries, {
+                  id: 'copyValue',
+                  label: copyValueLabel,
+                  icon: <ContentCopyRoundedIcon />,
+                  onClick: () => copyLine(line)
+              })
+            : entries
+    }
 
     return {
         gridProps,
@@ -450,7 +514,7 @@ export const useRowGestures = <R extends RowDefinition>({
                 anchorPosition={{ top: menuFor.top, left: menuFor.left }}
                 // Rebuilt on render rather than stored with the position, so an item that disables
                 // itself on the row's current state still reads it right.
-                menuItems={rowMenuItems(columns, menuFor.row)}
+                menuItems={menuEntries(menuFor)}
             />
         ) : null,
         copyCue: armed ? (

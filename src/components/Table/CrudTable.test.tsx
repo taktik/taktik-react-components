@@ -11,6 +11,8 @@ import {
     writeColumnOrder,
     writeColumnWidths
 } from '../DataGrid/layout'
+import type { RowClick } from '../DataGrid/DataGrid'
+import { NO_MODIFIERS } from '../../selectionClicks'
 import { CrudTable, CrudTablePaging, CrudTableProps } from './CrudTable'
 import { GRID_HEADER_GROUND_VAR, GRID_PAGE_SIZE } from './useGridPresentation'
 
@@ -48,7 +50,8 @@ interface CapturedGridProps {
         onReset?: () => void
     }
     rowGestures?: {
-        onClick?: (row: DeviceRow) => void
+        onClick?: (row: DeviceRow, click: RowClick) => void
+        onTick?: (rowId: string, range: boolean, shownIds: string[]) => void
         excludedColumns?: string[]
     }
     pagination?: {
@@ -93,6 +96,8 @@ const table = (props: Partial<CrudTableProps<DeviceRow>> = {}): ReactElement => 
         />
     </ThemeProvider>
 )
+
+const plainClick: RowClick = { modifiers: NO_MODIFIERS, shownIds: ['d1', 'd2'] }
 
 const renderTable = (props: Partial<CrudTableProps<DeviceRow>> = {}): RenderResult =>
     render(table(props))
@@ -551,17 +556,39 @@ describe('CrudTable', () => {
         expect(lastGrid.rowGestures?.excludedColumns).toEqual(['actions'])
     })
 
-    // A click is the checkbox's own gesture on every selectable table (Olivier, 2026-08-19) —
-    // ticking the row, unticking one already ticked.
-    it('toggles the row selection on click when the table is selectable', () => {
+    it('picks the clicked row alone when the table is selectable', () => {
         const onSelectedIdsChange = vi.fn()
         renderTable({
             selection: { mode: 'ids' as const, ids: ['d1'], onChange: onSelectedIdsChange }
         })
-        lastGrid.rowGestures?.onClick?.(kitchen)
-        expect(onSelectedIdsChange).toHaveBeenCalledWith(['d1', 'd2'])
-        lastGrid.rowGestures?.onClick?.(livingRoom)
-        expect(onSelectedIdsChange).toHaveBeenCalledWith([])
+        lastGrid.rowGestures?.onClick?.(kitchen, plainClick)
+        expect(onSelectedIdsChange).toHaveBeenLastCalledWith(['d2'])
+        lastGrid.rowGestures?.onClick?.(livingRoom, plainClick)
+        expect(onSelectedIdsChange).toHaveBeenLastCalledWith([])
+    })
+
+    // Its selection opens on a choice already made, which one click must not throw away
+    it('adds the clicked row where the consumer says a click toggles', () => {
+        const onSelectedIdsChange = vi.fn()
+        renderTable({
+            selection: {
+                mode: 'ids' as const,
+                ids: ['elsewhere'],
+                onChange: onSelectedIdsChange,
+                rowClick: 'toggles'
+            }
+        })
+        lastGrid.rowGestures?.onClick?.(kitchen, plainClick)
+        expect(onSelectedIdsChange).toHaveBeenLastCalledWith(['elsewhere', 'd2'])
+    })
+
+    it('adds the ticked row to a selection that reaches other pages', () => {
+        const onChange = vi.fn()
+        renderTable({
+            selection: { mode: 'allMatching', value: { all: false, ids: ['elsewhere'] }, onChange }
+        })
+        lastGrid.rowGestures?.onTick?.('d1', false, ['d1', 'd2'])
+        expect(onChange).toHaveBeenLastCalledWith({ all: false, ids: ['elsewhere', 'd1'] })
     })
 
     it('leaves the click to the grid on a table with no selection', () => {
@@ -585,15 +612,15 @@ describe('CrudTable', () => {
         expect(lastGrid.rowGestures?.onClick).toBeUndefined()
     })
 
-    // The device list toggles AND steps back to its selection view; License opens its drawer.
-    it('lets a page-declared primary action win over the selection toggle', () => {
+    // License opens its drawer
+    it('lets a page-declared primary action win over the selection', () => {
         const onSelectedIdsChange = vi.fn()
         const onRowPrimaryAction = vi.fn()
         renderTable({
             selection: { mode: 'ids' as const, ids: [], onChange: onSelectedIdsChange },
             onRowPrimaryAction
         })
-        lastGrid.rowGestures?.onClick?.(livingRoom)
+        lastGrid.rowGestures?.onClick?.(livingRoom, plainClick)
         expect(onRowPrimaryAction).toHaveBeenCalledWith(livingRoom)
         expect(onSelectedIdsChange).not.toHaveBeenCalled()
     })

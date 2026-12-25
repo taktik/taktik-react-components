@@ -97,8 +97,7 @@ const Chevron = (): React.JSX.Element => (
  *
  * It cannot be a column of its own ahead of the checkbox: react-data-grid sorts its select column to
  * index 0 unconditionally (`if (aKey === SELECT_COLUMN_KEY) return -1`), before any frozen/order
- * logic. Riding inside that cell puts the chevron first while leaving rdg's selection wiring —
- * shift-click range select included — untouched.
+ * logic. Riding inside that cell puts the chevron first and leaves the checkbox beside it as it is.
  */
 export const ExpanderToggle = <Row extends RowDefinition>({
     row,

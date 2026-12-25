@@ -8,6 +8,15 @@ headings below are from the period when the version was set by hand.
 
 ### ⚠ Breaking
 
+- **A click on a row of a selectable table picks that row alone**, where it used to add it to the
+  selection. Ctrl or Cmd + click adds the row or lets it go, Shift + click picks everything from the
+  last row clicked, and a click on the one row picked lets it go; Enter and Space on a row answer as
+  the click does. The checkbox still adds or lets go, and its Shift + click ranges from the same
+  row. A picker, whose selection opens on a choice already made, keeps the click that adds:
+  `selection: { mode: 'ids', …, rowClick: 'toggles' }`. A table with its own `onRowPrimaryAction`,
+  or that expands its rows, is unchanged.
+- **`Labels` has a new `copyValue`** ("Copy value"), which a consumer building the whole type
+  states.
 - **A table with `paging: { mode: 'off' }` and a `totalLabel` now has a footer** — the count, in a
   `footerHeight` band, with the container's 12px gap above it (see Changed). A consumer that sizes
   such a grid by hand and budgeted no footer for it reserves that height now, or its rows scroll
@@ -160,6 +169,9 @@ headings below are from the period when the version was set by hand.
 
 ### Fixed
 
+- **A click no longer leaves "Click to copy" armed under a pointer that has not moved.** The wait
+  went on through the click, so in WebKit, where the page redrawn by that click reports no leave,
+  the next click on the row copied its text instead of running the row's action.
 - **A dragged width is no longer deleted seconds after the reader set it.** The column promoted to
   the filling track lays out from that track rather than from the width map, so the grid MEASURES it
   and reports it back as measured — and that report was written down as "this column has no dragged
@@ -207,6 +219,13 @@ headings below are from the period when the version was set by hand.
 
 ### Added
 
+- **A right-click on a value offers to copy it**, in the row's own menu, ahead of its delete; on a
+  table with no row actions the menu holds that entry alone.
+- **An `ids` selection of `CrudTable` takes `isRowSelectable`** — the rows that may be picked. The
+  others keep a disabled box, and no click, range or select-all reaches them. The `Checkbox` slot
+  receives `disabled` for it.
+- **`useSelectionClicks` and `clickModifiers`** — the click rule of the tables, for a consumer that
+  draws the same records as cards.
 - **A select chip's options can be read on demand: `FilterDefinition.optionsPending` and
   `FilterBar`/`GridToolbar`'s `onOptionsWanted`.** A consumer whose options cost a request reads
   them when the chip's menu opens — `onOptionsWanted(key)` fires once per opening — instead of on
@@ -243,8 +262,8 @@ headings below are from the period when the version was set by hand.
   (Shift+Space still ticks the focused row). Without it, a table that opens a
   record with a click and carries no checkbox column had no keyboard way into that record at all.
   ⚠ On a `CrudTable` with a selection column and no `onRowPrimaryAction` of the consumer's,
-  `onRowPrimaryAction` defaults to toggling the row — as the click already did — so on those tables
-  Enter and Space now TICK the focused row, and Space no longer scrolls the grid.
+  `onRowPrimaryAction` defaults to picking the row, as its click does, so on those tables Enter and
+  Space now PICK the focused row, and Space no longer scrolls the grid.
 - **The tables themselves.** `CrudTable`, `GridToolbar`, `GridPage`, `gridInDialog`, the cells
   (`ChipListCell`, `CopyCell`, `CountBarCell`, `InheritedCell`, `RelativeTimeCell`, `StatusCell`,
   `TwoLineCell`), `FilterBar` with its range popover, the row actions and gestures, the copy cue,

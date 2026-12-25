@@ -10,6 +10,7 @@ import {
     LeadingHeaderSpacer
 } from '../Expandable'
 import { getHeaderFilter } from '../HeaderFilter'
+import { SelectionCell } from '../SelectionCell'
 import { convertDate, DATE_FORMAT } from '../../../utils'
 import { VisibilityContext } from '../VisibilityProvider'
 
@@ -134,10 +135,12 @@ export const useComputeFinalColumns = <R extends RowDefinition = RowDefinition>(
                     ? (props: RenderCellProps<R>) => (
                           <LeadingCell>
                               <ExpanderToggle row={props.row} expandable={expandable} />
-                              {SelectColumn.renderCell?.(props)}
+                              <SelectionCell row={props.row} tabIndex={props.tabIndex} />
                           </LeadingCell>
                       )
-                    : SelectColumn.renderCell
+                    : ({ row, tabIndex }: RenderCellProps<R>) => (
+                          <SelectionCell row={row} tabIndex={tabIndex} />
+                      )
             })
         }
         finalColumns.push(...columns.map((col) => adaptColumn(col)))

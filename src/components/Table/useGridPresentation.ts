@@ -185,6 +185,9 @@ export const useClickToCopyLabel = (): string => useLabels().clickToCopy
 
 export const useCopiedLabel = (): string => useLabels().copied
 
+/** The entry a right-click on a value adds to the row's menu. */
+export const useCopyValueLabel = (): string => useLabels().copyValue
+
 /** Footer wording for a paginated grid. */
 export const useGridPaginationLabels = (): GridPaginationLabels => {
     const labels = useLabels()

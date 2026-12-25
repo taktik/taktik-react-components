@@ -22,6 +22,8 @@ export interface Labels {
     clearFilters: (count: number) => string
     clickToCopy: string
     copied: string
+    /** The entry a right-click on a value adds to the row's menu. */
+    copyValue: string
     columnMovedTo: (column: string, position: number, total: number) => string
     editFilter: (label: string) => string
     removeFilter: (label: string) => string
@@ -57,6 +59,7 @@ export const englishLabels: Labels = {
     clearFilters: (count) => (count === 1 ? 'Clear the filter' : `Clear the ${count} filters`),
     clickToCopy: 'Click to copy',
     copied: 'Copied to the clipboard',
+    copyValue: 'Copy value',
     columnMovedTo: (column, position, total) =>
         `${column} moved to position ${position} of ${total}`,
     editFilter: (label) => `Edit the ${label} filter`,

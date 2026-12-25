@@ -11,8 +11,6 @@ import React, {
 } from 'react'
 import {
     CalculatedColumn,
-    CellMouseArgs,
-    CellMouseEvent,
     DataGrid as Grid,
     DataGridProps as DataGridPropsFromLib,
     RenderRowProps,
@@ -38,13 +36,13 @@ import { VisibilityContext, VisibilityProvider } from './VisibilityProvider'
 import { draftColumns, draftRowClass, draftRows } from './draft'
 import { DEFAULT_ROW_HEIGHT } from './rowRhythm'
 import { useTableRuntime } from '../../TableProvider'
+import { useRowClicks, type DataGridRowGestures } from './hooks/useRowClicks'
+import { RowTickContext } from './SelectionCell'
 import {
-    clickBelongsToRow,
     DataGridExpandable,
     DEFAULT_DETAIL_HEIGHT,
     detailAwareRowHeight,
     detailRowClass,
-    toggleExpanded,
     withDetailRendering,
     withDetailRows
 } from './Expandable'
@@ -65,27 +63,7 @@ export {
     EXPANDER_COLUMN_KEY
 } from './Expandable'
 export type { DataGridExpandable } from './Expandable'
-
-/**
- * What the row answers to a mouse, for the whole row rather than one cell — a click opening the
- * record it stands for. The grid decides WHERE a gesture counts, not the consumer (see
- * `clickBelongsToRow`): a checkbox, an expander chevron, a link or a button inside a cell keeps
- * answering for itself, and a detail row is never a handle.
- */
-export interface DataGridRowGestures<Row extends RowDefinition> {
-    /**
-     * A single click on the row. On an `expandable` grid, expanding the row is what a click does
-     * unless this replaces it — a consumer that sets it owns the gesture, and the chevron stays as
-     * the way to open a detail.
-     */
-    onClick?: (row: Row) => void
-    /**
-     * Columns whose cells belong to themselves rather than to the row, on top of the selection and
-     * expander cells the grid already knows. A row-actions column is the case: its kebab does not
-     * fill the cell, so a click in the padding beside it would otherwise act on the row.
-     */
-    excludedColumns?: string[]
-}
+export type { DataGridRowGestures, RowClick } from './hooks/useRowClicks'
 
 /**
  * What a consumer's own row renderer is handed: react-data-grid's row props, plus the row's columns
@@ -401,12 +379,17 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
     // gets the veil in the text colour it already stands in, not a brand blue from in here.
     const loadingColor = gridTheme['--rdg-loading-color'] ?? 'currentColor'
 
+    const canSelect = useCallback(
+        (row: R): boolean => !isRowSelectionDisabled?.(row),
+        [isRowSelectionDisabled]
+    )
+    const selectableRows = useMemo(() => rows.filter(canSelect), [rows, canSelect])
     const finalColumns = useComputeFinalColumns({
         columns,
         // The expand toggle rides in the selection cell, ahead of the checkbox
         expandable,
         selectionEnabled: selectable && !!onSelectedRowsChange,
-        selectableRows: rows,
+        selectableRows,
         selectedRows,
         onSelectedRowsChange,
         renderCheckbox,
@@ -615,64 +598,14 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
         [rowsWithDetails, expandable?.expandedIds, rowClass, activeRowId, menuRowId]
     )
 
-    /** What a click on the row means: the consumer's action, or opening the row where it expands. */
-    const runRowClick = useCallback(
-        (row: R) => {
-            if (rowGestures?.onClick) {
-                rowGestures.onClick(row)
-            } else if (expandable) {
-                toggleExpanded(expandable, row.id)
-            }
-        },
-        [rowGestures, expandable]
-    )
-
-    /**
-     * A click anywhere on a row runs its action — the consumer's, or the expansion an `expandable`
-     * grid does by itself. The consumer's own `onCellClick` runs first and can claim the click with
-     * `preventGridDefault()`, as for any other grid default.
-     */
-    const handleCellClick = useCallback(
-        (args: CellMouseArgs<R, unknown>, event: CellMouseEvent) => {
-            onCellClick?.(args, event)
-            if (event.isGridDefaultPrevented()) {
-                return
-            }
-            if (!expandable && !rowGestures?.onClick) {
-                return
-            }
-            // The click that ENDS a text-selection drag still fires on the cell. Running the row
-            // action would rebuild the row and destroy the selection the user just made — before
-            // they could right-click it for the browser's Copy.
-            //
-            // ⚠ Only a FIRST click (detail 1) can be that drag's end. A rapid second or third click
-            // (detail ≥ 2) makes a selection of its own — the browser selects the word or line under
-            // the caret, snapping to the nearest text even from a cell's blank space — and eating
-            // those turned fast toggle-clicking into a lottery: every other click died against a
-            // selection the click itself had just created.
-            const selection = window.getSelection()
-            if (
-                event.detail <= 1 &&
-                selection &&
-                !selection.isCollapsed &&
-                event.target instanceof Node &&
-                selection.containsNode(event.target, true)
-            ) {
-                return
-            }
-            if (
-                clickBelongsToRow(
-                    args.row,
-                    args.column.key,
-                    event.target,
-                    rowGestures?.excludedColumns
-                )
-            ) {
-                runRowClick(args.row)
-            }
-        },
-        [onCellClick, expandable, rowGestures, runRowClick]
-    )
+    const { tickRow, handleCellMouseDown, handleCellClick } = useRowClicks({
+        rows: rowsToDisplay,
+        canSelect,
+        expandable,
+        rowGestures,
+        onCellMouseDown,
+        onCellClick
+    })
 
     /**
      * Drop selected ids that no longer name a row — one deleted under the selection, or gone from the
@@ -705,7 +638,7 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
     const rowHandlers = drafting
         ? {}
         : {
-              onCellMouseDown,
+              onCellMouseDown: handleCellMouseDown,
               onCellDoubleClick,
               onCellContextMenu,
               onCellKeyDown,
@@ -731,60 +664,68 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
     return (
         <Container $pagination={!!pagination?.enabled}>
             <div aria-busy={loading || undefined}>
-                <Grid
-                    key={`${gridKey}:${columnsKey}`}
-                    {...rowsSelection}
-                    rowKeyGetter={
-                        rowKeyGetter && !drafting ? rowKeyGetter : (row: RowDefinition) => row.id
-                    }
-                    rows={drafting ? draftRows<R>() : rowsWithDetails}
-                    onSortColumnsChange={
-                        isLocalSorting ? localSetSortedColumns : onSortColumnsChange
-                    }
-                    sortColumns={isLocalSorting ? localSortColumns : sortColumns}
-                    columns={displayColumns}
-                    rowClass={drafting ? draftRowClass : computeRawClass}
-                    headerRowHeight={filtersEnabled ? 70 : undefined}
-                    onCellClick={drafting ? undefined : handleCellClick}
-                    onColumnResize={onColumnResize ? reportColumnResize : undefined}
-                    columnWidths={columnWidths}
-                    onColumnWidthsChange={onColumnWidthsChange}
-                    {...rest}
-                    {...rowHandlers}
-                    // After the spread: a detail row's height is the feature's to decide, and a
-                    // consumer's own rowHeight still applies to every ordinary row.
-                    rowHeight={
-                        drafting
-                            ? draftRowHeight
-                            : expandable
-                              ? detailAwareRowHeight(
-                                    rowHeight,
-                                    DEFAULT_ROW_HEIGHT,
-                                    expandable.detailHeight ?? DEFAULT_DETAIL_HEIGHT
-                                )
-                              : (rowHeight ?? DEFAULT_ROW_HEIGHT)
-                    }
-                    renderers={{
-                        renderCheckbox,
-                        // react-data-grid renders this only when there are no rows; suppress it
-                        // while loading so the empty message never flashes under the loader.
-                        ...(hasEmptyMessage && !loading
-                            ? {
-                                  noRowsFallback: <div className='rdg-no-data'>{noDataMessage}</div>
-                              }
-                            : {}),
-                        ...consumerRenderers,
-                        // the consumer's row and cell renderers read their row; a placeholder takes
-                        // rdg's own
-                        ...(drafting
-                            ? {}
-                            : {
-                                  renderRow,
-                                  ...(consumerRenderCell ? { renderCell: consumerRenderCell } : {})
-                              })
-                    }}
-                    style={gridTheme as React.CSSProperties}
-                />
+                <RowTickContext.Provider value={tickRow}>
+                    <Grid
+                        key={`${gridKey}:${columnsKey}`}
+                        {...rowsSelection}
+                        rowKeyGetter={
+                            rowKeyGetter && !drafting
+                                ? rowKeyGetter
+                                : (row: RowDefinition) => row.id
+                        }
+                        rows={drafting ? draftRows<R>() : rowsWithDetails}
+                        onSortColumnsChange={
+                            isLocalSorting ? localSetSortedColumns : onSortColumnsChange
+                        }
+                        sortColumns={isLocalSorting ? localSortColumns : sortColumns}
+                        columns={displayColumns}
+                        rowClass={drafting ? draftRowClass : computeRawClass}
+                        headerRowHeight={filtersEnabled ? 70 : undefined}
+                        onCellClick={drafting ? undefined : handleCellClick}
+                        onColumnResize={onColumnResize ? reportColumnResize : undefined}
+                        columnWidths={columnWidths}
+                        onColumnWidthsChange={onColumnWidthsChange}
+                        {...rest}
+                        {...rowHandlers}
+                        // After the spread: a detail row's height is the feature's to decide, and a
+                        // consumer's own rowHeight still applies to every ordinary row.
+                        rowHeight={
+                            drafting
+                                ? draftRowHeight
+                                : expandable
+                                  ? detailAwareRowHeight(
+                                        rowHeight,
+                                        DEFAULT_ROW_HEIGHT,
+                                        expandable.detailHeight ?? DEFAULT_DETAIL_HEIGHT
+                                    )
+                                  : (rowHeight ?? DEFAULT_ROW_HEIGHT)
+                        }
+                        renderers={{
+                            renderCheckbox,
+                            // react-data-grid renders this only when there are no rows; suppress it
+                            // while loading so the empty message never flashes under the loader.
+                            ...(hasEmptyMessage && !loading
+                                ? {
+                                      noRowsFallback: (
+                                          <div className='rdg-no-data'>{noDataMessage}</div>
+                                      )
+                                  }
+                                : {}),
+                            ...consumerRenderers,
+                            // the consumer's row and cell renderers read their row; a placeholder takes
+                            // rdg's own
+                            ...(drafting
+                                ? {}
+                                : {
+                                      renderRow,
+                                      ...(consumerRenderCell
+                                          ? { renderCell: consumerRenderCell }
+                                          : {})
+                                  })
+                        }}
+                        style={gridTheme as React.CSSProperties}
+                    />
+                </RowTickContext.Provider>
             </div>
             {pagination?.enabled ? (
                 <Pagination
