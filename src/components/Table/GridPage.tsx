@@ -1,4 +1,5 @@
 import styled from 'styled-components'
+import { GRID_PAGE_END_VAR } from '../DataGrid/Container'
 import { gridFocus } from './gridFocus'
 import { gridPager } from './gridPager'
 
@@ -18,7 +19,7 @@ export const GridPage = styled.div`
     gap: ${({ theme }) => theme.table.pageGap};
     box-sizing: border-box;
     overflow: hidden;
-    /* no bottom inset: the pager's own band is what the page ends on */
+    /* no bottom inset: the page ends on the pager's own band, or on the inset its body gives the grid */
     padding: ${({ theme }) => `${theme.table.pagePadding} ${theme.table.pagePadding} 0`};
 
     ${gridPager};
@@ -36,6 +37,7 @@ export const GridPage = styled.div`
 export const GridPageBody = styled.div`
     ${gridPager};
     ${gridFocus};
+    ${GRID_PAGE_END_VAR}: ${({ theme }) => theme.table.pagePadding};
 
     width: 100%;
     flex: 1 1 auto;

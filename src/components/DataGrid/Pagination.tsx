@@ -17,9 +17,7 @@ const footerFace = css`
 /**
  * The footer is a ROW with two ends: what the table holds on the left, the pager's own controls on
  * the right. The pager keeps the right end to itself when the left one says nothing, so a grid that
- * passes no `totalLabel` looks exactly as it did. When there is a count, and every row fits on the
- * first page at the opening size, the pager is not drawn and the count stands alone, in the same
- * band, so the grid above ends where it did.
+ * passes no `totalLabel` looks exactly as it did.
  *
  * Both ends read as ONE thing. The right one is MUI's `TablePagination`, which sizes its parts from
  * its own `body2` — a step no host theme ever named — so a footer stating a token on the left and
@@ -74,8 +72,7 @@ export type Props = {
     /**
      * What the table holds, rendered at the footer's left end ("58 devices"). The library has no
      * i18n, so the caller words it — and it is handed the count the pager is counting, so the
-     * number can never disagree with the "1-25 of 58" beside it. While every row fits on the first
-     * page at the opening size it is all the footer draws; without it the pager stays.
+     * number can never disagree with the "1-25 of 58" beside it.
      */
     totalLabel?: (totalCount: number) => ReactNode
     /**
@@ -90,20 +87,20 @@ export type Props = {
 /** What the footer offers when the consumer names nothing — MUI's own list, said out loud. */
 const DEFAULT_ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100]
 
-/** The footer of a table that does not page: what it holds, in the band the pager would stand in. */
-export const FooterCount = ({
-    count,
-    totalLabel,
-    hidden = false
-}: {
-    count: number
-    totalLabel: NonNullable<Props['totalLabel']>
-    hidden?: boolean
-}): React.JSX.Element => (
-    <Footer $hidden={hidden}>
-        <TotalLabel>{totalLabel(count)}</TotalLabel>
-    </Footer>
-)
+/**
+ * Every row is on screen, and would be at the size the table opened on, so a pager would have nothing
+ * to do. Past the first page it still pages back, and over rows that a larger size brought onto one
+ * page it still sets the first size back.
+ */
+export const pagerIsIdle = ({
+    currentPage,
+    pageSize,
+    totalCount,
+    openingPageSize
+}: Pick<Props, 'currentPage' | 'pageSize' | 'totalCount'> & {
+    /** The rows per page the table opens on. */
+    openingPageSize: number
+}): boolean => currentPage === 0 && totalCount <= Math.min(pageSize, openingPageSize)
 
 export const Pagination = ({
     currentPage,
@@ -114,15 +111,8 @@ export const Pagination = ({
     labels,
     totalLabel,
     rowsPerPageOptions = DEFAULT_ROWS_PER_PAGE_OPTIONS,
-    hidden = false,
-    openingPageSize
-}: Props & {
-    /**
-     * The rows per page the table opens on. While the size in use is another, the pager stays even
-     * when every row fits, so the reader can set it back.
-     */
-    openingPageSize: number
-}): React.JSX.Element => {
+    hidden = false
+}: Props): React.JSX.Element => {
     /**
      * ⚠ The setters ARE dependencies. A controlled consumer's own handler is part of them, so they
      * change identity while the grid lives — and a closure frozen on the first render would call a
@@ -156,12 +146,6 @@ export const Pagination = ({
                 : [...rowsPerPageOptions, pageSize].sort((a, b) => a - b),
         [rowsPerPageOptions, pageSize]
     )
-
-    // Past the first page the pager stays, so a reader whose rows shrank can still page back
-    const fitsOnOnePage = currentPage === 0 && totalCount <= pageSize
-    if (totalLabel && fitsOnOnePage && pageSize === openingPageSize) {
-        return <FooterCount count={totalCount} totalLabel={totalLabel} hidden={hidden} />
-    }
 
     return (
         <Footer $hidden={hidden}>

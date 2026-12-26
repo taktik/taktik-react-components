@@ -1,13 +1,26 @@
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { radiusLarge } from '../../theme/tableStyles'
 
-export const Container = styled.div<{ $pagination?: boolean }>`
+/**
+ * What a HOST keeps free under a grid that ends without its pager, whose band is otherwise the air
+ * between the last row and the edge of the page. `GridPageBody` says the page's own inset; a host
+ * that says nothing gets none.
+ */
+export const GRID_PAGE_END_VAR = '--tk-grid-page-end'
+
+export const Container = styled.div<{ $endsPage: boolean }>`
     width: 100%;
     position: relative;
     height: 100%;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    ${({ $endsPage }) =>
+        $endsPage &&
+        css`
+            box-sizing: border-box;
+            padding-bottom: var(${GRID_PAGE_END_VAR}, 0px);
+        `}
 
     *::-webkit-scrollbar {
         width: var(--rdg-scrollbar-width) !important;
@@ -45,6 +58,8 @@ export const Container = styled.div<{ $pagination?: boolean }>`
        consumer renders in a cell, which inherit it and can answer it with a declaration of their
        own. The table's own rows take it as an instruction instead, below. */
     .rdg {
+        /* a grid inside a cell or a detail row does not end the page */
+        ${GRID_PAGE_END_VAR}: 0px;
         border: none;
         block-size: 100%;
         font-weight: var(--rdg-font-weight);

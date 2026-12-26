@@ -221,11 +221,10 @@ describe('CrudTable', () => {
         expect(lastGrid.pagination?.defaultPageSize).toBe(GRID_PAGE_SIZE)
     })
 
-    // Every table says how much it holds, whichever way it pages
-    it('hands the footer count to the grid in every paging mode', () => {
+    it('hands the footer’s count to a grid that pages', () => {
         const totalLabel = (count: number): string => `${count} devices`
         renderTable({ totalLabel })
-        expect(lastGrid.pagination?.totalLabel).toBe(totalLabel)
+        expect(lastGrid.pagination).toMatchObject({ totalLabel })
 
         renderTable({
             totalLabel,
@@ -238,11 +237,10 @@ describe('CrudTable', () => {
                 onPageSizeChange: vi.fn()
             }
         })
-        expect(lastGrid.pagination?.totalLabel).toBe(totalLabel)
+        expect(lastGrid.pagination).toMatchObject({ totalLabel })
 
         renderTable({ totalLabel, paging: { mode: 'off' as const } })
-        expect(lastGrid.pagination?.enabled).toBe(false)
-        expect(lastGrid.pagination?.totalLabel).toBe(totalLabel)
+        expect(lastGrid.pagination).toEqual({ enabled: false })
     })
 
     it('applies the shared grid presentation, selection colours included', () => {

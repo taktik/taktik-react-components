@@ -30,7 +30,7 @@ import 'react-data-grid/lib/styles.css'
 import { PulseLoader } from 'react-spinners'
 import { FilterProvider, Filters } from './FilterProvider'
 import { useLocalFiltering } from './hooks/useLocalFiltering'
-import { FooterCount, Pagination, Props as PaginationProps } from './Pagination'
+import { pagerIsIdle, Pagination, Props as PaginationProps } from './Pagination'
 import { PaginationControl, usePagination } from './hooks/usePagination'
 import { VisibilityContext, VisibilityProvider } from './VisibilityProvider'
 import { draftColumns, draftRowClass, draftRows } from './draft'
@@ -189,8 +189,8 @@ export type DataGridProps<Row extends RowDefinition> = Omit<
         enabled?: boolean
         /**
          * The rows per page the grid opens on (`DEFAULT_PAGE_SIZES.SMALL` when omitted). Under
-         * `remotePagination` it opens nothing, but it still names the size a reader has not changed:
-         * the pager stays drawn while the size in use is another, so it can be set back.
+         * `remotePagination` it opens nothing, but it still says how many rows make a second page:
+         * past it the pager stays drawn whatever the size in use, so that size can be set back.
          */
         defaultPageSize?: number
         remotePagination?: PaginationProps
@@ -207,10 +207,8 @@ export type DataGridProps<Row extends RowDefinition> = Omit<
          * pager's own "1-25 of 58". It is called with the count the pager is counting, so the two
          * cannot disagree; the library has no i18n, so the caller words it.
          *
-         * When every row fits on the first page at `defaultPageSize`, this count is the whole
-         * footer and the pager is not drawn; a grid that names none keeps its pager. With
-         * `enabled: false` it is drawn too, over every row after filtering, so a grid that does
-         * not page still says how much it holds.
+         * It comes with the pager and goes with it: while every row fits on the first page at
+         * `defaultPageSize`, or with `enabled: false`, neither is drawn.
          */
         totalLabel?: PaginationProps['totalLabel']
         /**
@@ -475,6 +473,27 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
         }
     }, [safePage, currentPage, setCurrentPage])
 
+    const pages: PaginationProps = pagination?.remotePagination ?? {
+        // a draft counts no rows, so it shows the first page rather than one past the end
+        currentPage: drafting ? 0 : safePage,
+        setCurrentPage,
+        pageSize,
+        setPageSize,
+        totalCount: rowsFiltered.length
+    }
+    // the pager keeps its room while there is no row to show yet: those on their way may need it
+    const awaitingRows = !!loading && rows.length === 0
+    const pager: PaginationProps | undefined =
+        pagination?.enabled &&
+        (awaitingRows || !pagerIsIdle({ ...pages, openingPageSize: defaultPageSize }))
+            ? {
+                  ...pages,
+                  labels: pagination.labels ?? pages.labels,
+                  totalLabel: pagination.totalLabel ?? pages.totalLabel,
+                  rowsPerPageOptions: pagination.rowsPerPageOptions ?? pages.rowsPerPageOptions
+              }
+            : undefined
+
     const rowsToDisplay = useMemo(() => {
         if (isLocalPagination) {
             return sortedRows.slice(safePage * pageSize, (safePage + 1) * pageSize)
@@ -662,7 +681,7 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
     const draftRowHeight = typeof rowHeight === 'number' ? rowHeight : DEFAULT_ROW_HEIGHT
 
     return (
-        <Container $pagination={!!pagination?.enabled}>
+        <Container $endsPage={!pager}>
             <div aria-busy={loading || undefined}>
                 <RowTickContext.Provider value={tickRow}>
                     <Grid
@@ -727,33 +746,10 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
                     />
                 </RowTickContext.Provider>
             </div>
-            {pagination?.enabled ? (
-                <Pagination
-                    {...(pagination?.remotePagination ?? {
-                        // a draft counts no rows, so it shows the first page rather than one past the end
-                        currentPage: drafting ? 0 : safePage,
-                        setCurrentPage,
-                        pageSize,
-                        setPageSize,
-                        totalCount: rowsFiltered.length
-                    })}
-                    labels={pagination.labels ?? pagination.remotePagination?.labels}
-                    totalLabel={pagination.totalLabel ?? pagination.remotePagination?.totalLabel}
-                    rowsPerPageOptions={
-                        pagination.rowsPerPageOptions ??
-                        pagination.remotePagination?.rowsPerPageOptions
-                    }
-                    // its counts would say "0 of 0" under rows that are on their way
-                    hidden={drafting}
-                    openingPageSize={defaultPageSize}
-                />
-            ) : pagination?.totalLabel ? (
-                <FooterCount
-                    count={rowsFiltered.length}
-                    totalLabel={pagination.totalLabel}
-                    hidden={drafting}
-                />
-            ) : null}
+            {pager && (
+                // its counts would say "0 of 0" under rows that are on their way
+                <Pagination {...pager} hidden={awaitingRows} />
+            )}
             {refreshing && !reportRefresh ? (
                 <ContainerLoading>
                     <LoadingScrim $color={loadingColor} />

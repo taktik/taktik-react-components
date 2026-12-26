@@ -17,10 +17,9 @@ headings below are from the period when the version was set by hand.
   or that expands its rows, is unchanged.
 - **`Labels` has a new `copyValue`** ("Copy value"), which a consumer building the whole type
   states.
-- **A table with `paging: { mode: 'off' }` and a `totalLabel` now has a footer** — the count, in a
-  `footerHeight` band, with the container's 12px gap above it (see Changed). A consumer that sizes
-  such a grid by hand and budgeted no footer for it reserves that height now, or its rows scroll
-  inside the grid.
+- **A table whose rows all fit on its first page has no footer**, neither the pager nor the
+  `totalLabel` count, and no 12px gap for it (see Changed). A consumer that sizes such a grid by hand
+  budgets the footer only past the first page, or its box ends in a blank band.
 - **The package is `@taktik/taktik-react-components`, on Taktik's own Nexus registry**, where it was
   `taktik-react-components` on the public npm. A consumer renames its dependency and every import,
   maps the `@taktik` scope to that registry in its `.npmrc` (already the case wherever
@@ -100,22 +99,18 @@ headings below are from the period when the version was set by hand.
 
 ### Changed
 
-- **A table with a `totalLabel` draws the pager only while it has something to do; the count
-  stays.** A table whose rows all fit on the first page — the server's `total` within `pageSize` on
-  page one, or the rows left after filtering within `pageSize` on a locally or URL-paged one — no
-  longer shows "Rows per page: 25 · 1-6 of 6" and its arrows: its footer is the `totalLabel` count
-  alone, in the same `footerHeight` band, so the grid above ends where it did. The pager stays for a
-  reader past page one, so rows that shrank under them can still be paged back. It also stays while
-  the rows per page are not the size the table opens on (`pagination.defaultPageSize`; `CrudTable`
-  opens every mode, server included, at `GRID_PAGE_SIZE`, never at a reader's stored size), so a
-  size raised to 100 can always be lowered again. A table with no `totalLabel` keeps its pager as
-  before: the pager is hidden only when a count can take its place. `GridInDialog` always words a
-  count (`labels.totalRows`), so a dialog's grid gets the count-only footer. Sorting is untouched: a
-  server-paged table without server sorting still has its headers stripped, whatever its row count.
-- **`paging: { mode: 'off' }` keeps its `totalLabel`.** The count is drawn over every row after
-  filtering, in the footer band, so a table says how much it holds whichever way it pages; without a
-  `totalLabel` the mode still draws no footer. With a `totalLabel` the mode is no longer the way to
-  hide an idle pager — the other modes do that themselves — only the way to never slice the rows.
+- **A table draws its footer only while the pager has something to do.** A table whose rows all fit
+  on the first page — the server's `total`, or the rows left after filtering on a locally or
+  URL-paged one — no longer shows "Rows per page: 25 · 1-6 of 6", its arrows and its count: the grid
+  takes the room. The footer stays for a reader past page one, so rows that shrank under them can
+  still be paged back. It also stays over rows that fit on one page only because the reader raised
+  its size: past the size the table opens on (`pagination.defaultPageSize`; `CrudTable` opens every
+  mode, server included, at `GRID_PAGE_SIZE`), a size raised to 100 can always be lowered again.
+  Sorting is untouched: a server-paged table without server sorting still has its headers stripped,
+  whatever its row count.
+- **`GridPageBody` keeps the page's inset under a table without a pager**, whose band was the air
+  above the edge of the page. It says so through `GRID_PAGE_END_VAR`, which a host sizing its grid by
+  hand sets to `0px`.
 - **A table whose first answer is on its way drafts it** instead of veiling an empty body: six
   placeholder rows in the table's own columns, header, widths and frozen edges included, under
   `aria-busy`, with the pager kept in the layout but not drawn. A placeholder row answers nothing —

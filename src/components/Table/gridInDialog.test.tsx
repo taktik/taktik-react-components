@@ -183,7 +183,7 @@ describe('a grid inside a dialog', () => {
 describe('a grid inside a dialog whose rows fit on one page', () => {
     const fewRows = rows.slice(0, 3)
 
-    it('still says how much it holds, and draws no pager', () => {
+    it('draws no footer, neither a count nor a pager', () => {
         render(
             <ThemeProvider theme={lightTheme}>
                 <DialogHost>
@@ -196,10 +196,7 @@ describe('a grid inside a dialog whose rows fit on one page', () => {
             </ThemeProvider>
         )
         const dialog = screen.getByRole('dialog')
-        const count = within(dialog).getByText('3 items')
-        expect(getComputedStyle(count).color).toBe(
-            getComputedStyle(colourProbe(lightTheme.surface.text)).color
-        )
+        expect(within(dialog).queryByText(/items/)).toBeNull()
         expect(within(dialog).queryByRole('button', { name: /next page/i })).toBeNull()
         expect(within(dialog).queryByText(/rows per page/i)).toBeNull()
     })
@@ -235,7 +232,7 @@ describe('a grid inside a dialog whose rows fit on one page', () => {
 })
 
 describe('a grid inside a dialog that does not page', () => {
-    it('still says how much it holds', () => {
+    it('draws every row and no footer', () => {
         render(
             <ThemeProvider theme={lightTheme}>
                 <DialogHost>
@@ -249,7 +246,7 @@ describe('a grid inside a dialog that does not page', () => {
             </ThemeProvider>
         )
         const dialog = screen.getByRole('dialog')
-        expect(within(dialog).getByText(`${rows.length} items`)).toBeInTheDocument()
+        expect(within(dialog).queryByText(/items/)).toBeNull()
         expect(within(dialog).queryByRole('button', { name: /next page/i })).toBeNull()
     })
 })

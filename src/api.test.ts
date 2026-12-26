@@ -30,6 +30,7 @@ const PUBLIC_VALUES = [
     'GRID_DRAFT_HEIGHT',
     'GRID_HEADER_GROUND_VAR',
     'GRID_HEADER_ROW_HEIGHT',
+    'GRID_PAGE_END_VAR',
     'GRID_PAGE_SIZE',
     'GridEmptyState',
     'GridInDialog',

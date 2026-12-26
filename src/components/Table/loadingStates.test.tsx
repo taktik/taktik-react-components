@@ -144,6 +144,27 @@ describe('a table whose first answer is on its way', () => {
 })
 
 describe('a table refreshing the rows it shows', () => {
+    it('keeps the pager’s room while another place’s rows replace those it showed', () => {
+        const paged = (rows: Row[], loading: boolean): React.JSX.Element =>
+            table({
+                rows,
+                loading,
+                paging: {
+                    mode: 'url',
+                    page: 0,
+                    onPageChange: vi.fn(),
+                    pageSize: 25,
+                    onPageSizeChange: vi.fn()
+                }
+            })
+        const { rerender } = renderWithTable(paged(manyRows, false))
+        expect(getComputedStyle(pager()).visibility).toBe('visible')
+        rerender(paged([], true))
+        expect(getComputedStyle(pager()).visibility).toBe('hidden')
+        rerender(paged(manyRows.slice(0, 2), false))
+        expect(document.querySelector('.MuiTablePagination-root')).toBeNull()
+    })
+
     it('keeps its rows on screen, veiled', () => {
         renderWithTable(table({ loading: true, rows: manyRows.slice(0, 2) }))
         expect(screen.getByText('row 0')).toBeInTheDocument()

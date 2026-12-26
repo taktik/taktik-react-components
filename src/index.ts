@@ -82,6 +82,7 @@ export { usePagination } from './components/DataGrid/hooks/usePagination'
 
 // The chrome around a table
 export { GridPage, GridPageBody } from './components/Table/GridPage'
+export { GRID_PAGE_END_VAR } from './components/DataGrid/Container'
 export { GridEmptyState } from './components/Table/GridEmptyState'
 export type { GridEmptyStateProps } from './components/Table/GridEmptyState'
 export { GridInDialog, GridInDialogLayout } from './components/Table/gridInDialog'

@@ -96,8 +96,8 @@ export interface GridInDialogProps<R extends RowDefinition> extends CrudTablePro
  * needs is therefore in here and cannot be forgotten:
  *
  * - the body layout (the grid fills the box and may shrink; a widened column scrolls inside it),
- * - `gridPager` — the pager's colours AND its pinning to the floor of the area,
- * - the footer's left-end count — the footer is a space-between row, so a grid that states no total
+ * - `gridPager` — the pager's colours,
+ * - the count beside the pager — the footer is a space-between row, so a grid that states no total
  *   watches its pager slide to the LEFT edge; a consumer that knows its entity words the count
  *   itself, and the generic "N items" answers for every other dialog grid,
  * - `CrudTable`'s local paging default, so a long list pages instead of stretching the dialog,
