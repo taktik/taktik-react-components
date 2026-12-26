@@ -169,6 +169,10 @@ headings below are from the period when the version was set by hand.
   vertical place is now put back before the new grid is painted; a table handed another
   `columnVisibilityKey` (`localStorageKey` on `DataGrid`) starts at the top. A consumer that kept
   the scroll itself can drop that code.
+- **Ticking the header box leaves the reader on their page.** The select-all band changed what the
+  grid stood in, so the grid was made again: a table paged or sorted by itself went back to its first
+  page and its opening order. `CrudTable` now always stands in one flex column of its own, which is
+  the direct child its host sizes.
 - **A click no longer leaves "Click to copy" armed under a pointer that has not moved.** The wait
   went on through the click, so in WebKit, where the page redrawn by that click reports no leave,
   the next click on the row copied its text instead of running the row's action.

@@ -278,23 +278,25 @@ export interface CrudTableProps<R extends RowDefinition> {
 }
 
 /**
- * Mounted only while the select-all band is on screen, so a table without one keeps the shape it
- * has: the grid is the direct child its host sizes. The grid's own `height: 100%` would resolve
- * against this whole column and push the band off the bottom, so the last child is sized by the flex
- * line instead.
+ * The grid, under the select-all band while there is one. Always mounted: a grid that changed parents
+ * as the band came or went would be made again, and lose its page, its sort and its place. The
+ * grid's own `height: 100%` would resolve against this whole column and push the band off the bottom,
+ * so the last child is sized by the flex line instead.
  */
-const WithBand = styled.div`
+const BandAndGrid = styled.div<{ $hasBand: boolean }>`
     display: flex;
     flex-direction: column;
     gap: 12px;
+    width: 100%;
     height: 100%;
-    min-height: 0;
+    /* A grid alone keeps the height it asks for: a host that scrolls must still reach its last row */
+    min-height: ${({ $hasBand }) => ($hasBand ? 0 : 'auto')};
 
     /* ⚠ The band keeps its intrinsic height. A flex item is shrinkable by default, and the band
        scrolls its own content — so on a host whose column has no slack the shrink lands on the band
        and its own overflow CLIPS the sentence and the button, with no scrollbar to show it. The grid
        below absorbs the difference; it is the thing with room to give. */
-    > :first-child {
+    > :not(:last-child) {
         flex: none;
     }
 
@@ -720,14 +722,10 @@ export const CrudTable = <R extends RowDefinition>({
         // table its menu is open, so the row is painted while the pointer is on the menu
         <RowMenuReportContext.Provider value={reportRowMenu}>
             <SelectionActionsContext.Provider value={selectionActionsOf}>
-                {band ? (
-                    <WithBand>
-                        {band}
-                        {grid}
-                    </WithBand>
-                ) : (
-                    grid
-                )}
+                <BandAndGrid $hasBand={!!band}>
+                    {band}
+                    {grid}
+                </BandAndGrid>
             </SelectionActionsContext.Provider>
             {menu}
             {copyCue}
