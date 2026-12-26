@@ -173,6 +173,9 @@ headings below are from the period when the version was set by hand.
   grid stood in, so the grid was made again: a table paged or sorted by itself went back to its first
   page and its opening order. `CrudTable` now always stands in one flex column of its own, which is
   the direct child its host sizes.
+- **A right-click on a value opens the row's menu in WebKit**, which selects the word under the
+  pointer just before the menu: the table took it for text the reader had selected. Text selected
+  before the click still gets the browser's own menu.
 - **A click no longer leaves "Click to copy" armed under a pointer that has not moved.** The wait
   went on through the click, so in WebKit, where the page redrawn by that click reports no leave,
   the next click on the row copied its text instead of running the row's action.

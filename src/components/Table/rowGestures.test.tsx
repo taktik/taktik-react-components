@@ -190,7 +190,8 @@ const rightClick = async (target: HTMLElement): Promise<void> => {
 const stubSelection = (container: HTMLElement | null): void => {
     vi.spyOn(window, 'getSelection').mockReturnValue({
         isCollapsed: container === null,
-        containsNode: (node: Node) => !!container && container.contains(node)
+        containsNode: (node: Node) => !!container && container.contains(node),
+        removeAllRanges: () => stubSelection(null)
     } as unknown as Selection)
 }
 
@@ -821,6 +822,51 @@ describe('right-clicking a row', () => {
     it('leaves selected text to the browser menu', () => {
         render(<Host />)
         const cell = screen.getByText('Alpha')
+        stubSelection(cell)
+        fireEvent.contextMenu(cell)
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    // WebKit selects the word under the pointer between the press and the menu it asks for
+    it.each([
+        ['a right-click', { button: 2 }],
+        ['Ctrl + click', { ctrlKey: true }]
+    ])('opens the row menu over the word %s selected by itself', async (_, press) => {
+        hoveredText.value = 'Alpha'
+        render(<Host />)
+        const cell = screen.getByText('Alpha')
+        lastHovered.element = cell
+        fireEvent.mouseDown(cell, press)
+        stubSelection(cell)
+        fireEvent.contextMenu(cell, press)
+        expect(await screen.findByRole('menuitem', { name: 'edit' })).toBeInTheDocument()
+        expect(screen.getByRole('menuitem', { name: 'Copy value' })).toBeInTheDocument()
+    })
+
+    it('leaves text selected before the right-click to the browser menu', () => {
+        render(<Host />)
+        const cell = screen.getByText('Alpha')
+        stubSelection(cell)
+        fireEvent.mouseDown(cell, { button: 2 })
+        fireEvent.contextMenu(cell, { button: 2 })
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    // The context-menu key comes with no press of its own
+    it('leaves text selected by a drag to the browser menu', () => {
+        render(<Host />)
+        const cell = screen.getByText('Alpha')
+        fireEvent.mouseDown(cell)
+        stubSelection(cell)
+        fireEvent.contextMenu(cell)
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    it('leaves text selected after a Ctrl + click that opened no menu to the browser menu', () => {
+        render(<Host />)
+        const cell = screen.getByText('Alpha')
+        fireEvent.mouseDown(cell, { ctrlKey: true })
+        fireEvent.click(cell, { ctrlKey: true })
         stubSelection(cell)
         fireEvent.contextMenu(cell)
         expect(screen.queryByRole('menu')).not.toBeInTheDocument()

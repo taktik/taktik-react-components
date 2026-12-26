@@ -157,6 +157,7 @@ export interface RowGestures<R extends RowDefinition> {
     /** Spread onto the `DataGrid`. */
     gridProps: {
         rowGestures: DataGridRowGestures<R>
+        onCellMouseDown: (args: CellMouseArgs<R>, event: CellMouseEvent) => void
         onCellContextMenu: (args: CellMouseArgs<R>, event: CellMouseEvent) => void
         onCellClick: (args: CellMouseArgs<R>, event: CellMouseEvent) => void
         onCellKeyDown: (args: CellKeyDownArgs<R>, event: CellKeyboardEvent) => void
@@ -258,6 +259,8 @@ export const useRowGestures = <R extends RowDefinition>({
     )
     /** Where the last click landed, until the pointer moves away from there. */
     const clickedAt = useRef<{ x: number; y: number } | undefined>(undefined)
+    /** Whether the menu was asked for by a press on text the reader had not selected. */
+    const pressedUnselected = useRef(false)
 
     const stopDwell = useCallback((): void => {
         if (dwell.current !== undefined) {
@@ -379,6 +382,8 @@ export const useRowGestures = <R extends RowDefinition>({
     const onCellClick = useCallback(
         (_args: CellMouseArgs<R>, event: CellMouseEvent): void => {
             stopDwell()
+            // Ctrl + click is a plain selecting click where it opens no menu
+            pressedUnselected.current = false
             clickedAt.current = { x: event.clientX, y: event.clientY }
             const line = current.current
             if (!line || !staysOnLine(line, event.target)) {
@@ -450,6 +455,11 @@ export const useRowGestures = <R extends RowDefinition>({
         [onRowPrimaryAction]
     )
 
+    const onCellMouseDown = useCallback((_args: CellMouseArgs<R>, event: CellMouseEvent): void => {
+        const asksForMenu = event.button === 2 || event.ctrlKey
+        pressedUnselected.current = asksForMenu && !selectionUnderPointer(event.target)
+    }, [])
+
     const kebabItems = useCallback(
         (row: R): TableMenuItem[] =>
             selectionActionsOf?.(row.id)?.items ?? rowMenuItems(columns, row),
@@ -461,6 +471,11 @@ export const useRowGestures = <R extends RowDefinition>({
             if (!clickBelongsToRow(args.row, args.column.key, event.target, EXCLUDED_COLUMNS)) {
                 return
             }
+            // WebKit selects the word under the pointer between the press and this event
+            if (pressedUnselected.current && selectionUnderPointer(event.target)) {
+                window.getSelection()?.removeAllRanges()
+            }
+            pressedUnselected.current = false
             // A right-click ON SELECTED TEXT is the user reaching for Copy — the browser's own
             // menu is the one that has it, so the row's menu stands aside
             if (selectionUnderPointer(event.target)) {
@@ -488,11 +503,19 @@ export const useRowGestures = <R extends RowDefinition>({
                 onTick: onRowTick,
                 excludedColumns: EXCLUDED_COLUMNS
             },
+            onCellMouseDown,
             onCellContextMenu,
             onCellClick,
             onCellKeyDown
         }),
-        [onRowPrimaryAction, onRowTick, onCellContextMenu, onCellClick, onCellKeyDown]
+        [
+            onRowPrimaryAction,
+            onRowTick,
+            onCellMouseDown,
+            onCellContextMenu,
+            onCellClick,
+            onCellKeyDown
+        ]
     )
 
     const rowHover = useMemo(
