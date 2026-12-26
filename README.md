@@ -212,6 +212,21 @@ arranged order are persisted under it. `rowActionsColumn` is declared LAST — i
 the grid sorts its end-frozen band after the rest whatever the declaration order, so a kebab declared
 mid-array would still render at the edge while a detail row spanned a different set of tracks.
 
+A table whose rows can be ticked says what the menu of several ticked rows holds, beside its
+`selection`. The kebab and the right-click of a ticked row then open that menu; a row that is not
+ticked, or the only one ticked, keeps its own.
+
+```tsx
+<CrudTable
+    …
+    selection={{ mode: 'ids', ids, onChange: setIds }}
+    selectionActions={{
+        label: t('actionsForDevices', { count: ids.length }),
+        items: [{ id: 'reboot', label: t('reboot'), onClick: () => reboot(ids) }],
+    }}
+/>
+```
+
 ## The package is BUNDLED
 
 `react-data-grid` is compiled INTO `dist/`, which is why it sits in `devDependencies` beside the

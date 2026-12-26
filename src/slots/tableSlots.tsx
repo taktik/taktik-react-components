@@ -141,6 +141,8 @@ export interface TableMenuSurfaceProps {
     menuItems: TableMenuItem[]
     open: boolean
     onClose: (event: MouseEvent) => void
+    /** Names the menu for a screen reader: opened at a point, it has no trigger to name it. */
+    label?: string
     /** Where the menu hangs: at the point the pointer was at, which is what a right-click wants. */
     anchorPosition?: { top: number; left: number }
 }

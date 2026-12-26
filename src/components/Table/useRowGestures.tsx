@@ -23,7 +23,7 @@ import type { ColumnDefinition, RowDefinition } from '../DataGrid/types'
 import { CopiedBubble } from './CopiedBubble'
 import { CopyCue } from './CopyCue'
 import { ACTIONS_COLUMN_KEY, rowMenuItems } from './rowActions'
-import type { RowMenuReport } from './rowMenuContext'
+import type { RowMenuReport, SelectionActionsOfRow } from './rowMenuContext'
 import {
     releaseTabFromGrid,
     useClickToCopyLabel,
@@ -108,6 +108,8 @@ export interface RowGesturesOptions<R extends RowDefinition> {
     onRowPrimaryAction?: (row: R, click: RowClick) => void
     /** What a row's checkbox does; absent, the grid's own selection answers it. */
     onRowTick?: DataGridRowGestures<R>['onTick']
+    /** The menu of the ticked rows, on a row that opens it instead of its own. */
+    selectionActionsOf?: SelectionActionsOfRow
 }
 
 /** A row's menu, open where it was right-clicked. */
@@ -203,9 +205,10 @@ export interface RowGestures<R extends RowDefinition> {
  *   cell's padding, on a short value's empty tail, on the blank half of a wide column or on a header
  *   arms NOTHING: it is the rendered text that answers, never the box around it. Leaving the line
  *   disarms at once, and a quick click that never waited is an ordinary click.
- * - **right click** opens that row's own kebab menu where the pointer is — the same items, read off
- *   the actions column the consumer already declared. On a value's glyphs it also offers to copy that
- *   value. A row with nothing to offer keeps the browser's menu.
+ * - **right click** opens the menu of that row's kebab where the pointer is: the ticked rows' where
+ *   the kebab opens that one, else the row's own items, read off the actions column the consumer
+ *   already declared. On a value's glyphs it also offers to copy that value. A row with nothing to
+ *   offer keeps the browser's menu.
  *
  * WHERE a gesture counts is `clickBelongsToRow`, not a second rule written here, and the dwell asks
  * it too: the checkbox cell, the expander chevron, the kebab column and any control inside a cell
@@ -215,7 +218,8 @@ export interface RowGestures<R extends RowDefinition> {
 export const useRowGestures = <R extends RowDefinition>({
     columns,
     onRowPrimaryAction,
-    onRowTick
+    onRowTick,
+    selectionActionsOf
 }: RowGesturesOptions<R>): RowGestures<R> => {
     const { MenuSurface } = useTableSlots()
     const [menuFor, setMenuFor] = useState<OpenRowMenu<R> | undefined>(undefined)
@@ -446,6 +450,12 @@ export const useRowGestures = <R extends RowDefinition>({
         [onRowPrimaryAction]
     )
 
+    const kebabItems = useCallback(
+        (row: R): TableMenuItem[] =>
+            selectionActionsOf?.(row.id)?.items ?? rowMenuItems(columns, row),
+        [columns, selectionActionsOf]
+    )
+
     const onCellContextMenu = useCallback(
         (args: CellMouseArgs<R>, event: CellMouseEvent): void => {
             if (!clickBelongsToRow(args.row, args.column.key, event.target, EXCLUDED_COLUMNS)) {
@@ -459,14 +469,14 @@ export const useRowGestures = <R extends RowDefinition>({
             const line = copyableLineAt({ x: event.clientX, y: event.clientY }, args.row, [
                 args.column
             ])
-            if (!line && !rowMenuItems(columns, args.row).length) {
+            if (!line && !kebabItems(args.row).length) {
                 return
             }
             event.preventDefault()
             disarm()
             setMenuFor({ row: args.row, top: event.clientY, left: event.clientX, line })
         },
-        [columns, disarm]
+        [kebabItems, disarm]
     )
 
     // Stable while its handlers are: the grid hands these to every row it renders, and a fresh
@@ -491,7 +501,7 @@ export const useRowGestures = <R extends RowDefinition>({
     )
 
     const menuEntries = ({ row, line }: OpenRowMenu<R>): TableMenuItem[] => {
-        const entries = rowMenuItems(columns, row)
+        const entries = kebabItems(row)
         return line
             ? withCopyEntry(entries, {
                   id: 'copyValue',
@@ -515,6 +525,7 @@ export const useRowGestures = <R extends RowDefinition>({
                 // Rebuilt on render rather than stored with the position, so an item that disables
                 // itself on the row's current state still reads it right.
                 menuItems={menuEntries(menuFor)}
+                label={selectionActionsOf?.(menuFor.row.id)?.label}
             />
         ) : null,
         copyCue: armed ? (

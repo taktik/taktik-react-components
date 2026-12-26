@@ -1,4 +1,4 @@
-import { JSX, MouseEventHandler, useContext } from 'react'
+import { JSX, MouseEventHandler, RefObject, useContext, useLayoutEffect, useRef } from 'react'
 import DeleteRoundedIcon from '@mui/icons-material/DeleteRounded'
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded'
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded'
@@ -7,7 +7,7 @@ import { hasMenuChildren, useTableSlots, type TableMenuItem } from '../../slots'
 import { VisibilityColumnChooser } from '../DataGrid/VisibilityColumnChooser'
 import type { ColumnDefinition, RowDefinition } from '../DataGrid/types'
 import { ActionCell, actionColumnSizing } from './gridCells'
-import { RowMenuReportContext } from './rowMenuContext'
+import { RowMenuReportContext, SelectionActionsContext } from './rowMenuContext'
 
 /**
  * The one column every grid's row actions live in. Its key is shared so the column-visibility
@@ -137,38 +137,72 @@ export const rowActionsColumn = <R extends RowDefinition>({
     // `tabIndex` is the grid's: a grid is ONE tab stop, so the kebab of the FOCUSED row joins the
     // tab sequence and the other rows' stay out of it — arrow to a row, then Tab into its actions.
     // Passing it on is what keeps a 25-row table from being 25 tab stops.
-    renderCell: ({ row, tabIndex }) => {
-        const menuItems = withRemove(items(row), row, remove)
-        const lone = menuItems.length === 1 ? menuItems[0] : undefined
-        // A lone entry that opens a LIST is not an act: a button would have nothing to run, and the
-        // list behind it would be unreachable. It keeps the kebab.
-        const only = lone && !hasMenuChildren(lone) ? lone : undefined
-        return (
-            <ActionCell>
-                {only ? (
-                    // A menu with one entry costs a click to reveal what it always contains. The
-                    // action itself takes the cell, keeping its icon, its tone and its disabled
-                    // state — and its label becomes the button's tooltip and accessible name, so a
-                    // screen reader still hears what it does rather than "More actions".
-                    <SingleAction
-                        item={only}
-                        rowLabel={label?.(row)}
-                        tabIndex={tabIndex}
-                        loading={busy?.(row)}
-                    />
-                ) : (
-                    <RowActionsMenu
-                        rowId={row.id}
-                        menuItems={menuItems}
-                        label={label?.(row)}
-                        tabIndex={tabIndex}
-                        loading={busy?.(row)}
-                    />
-                )}
-            </ActionCell>
-        )
-    }
+    renderCell: ({ row, tabIndex }) => (
+        <RowActions
+            rowId={row.id}
+            menuItems={withRemove(items(row), row, remove)}
+            label={label?.(row)}
+            tabIndex={tabIndex}
+            loading={busy?.(row)}
+        />
+    )
 })
+
+interface RowActionsProps {
+    rowId: string
+    menuItems: TableMenuItem[]
+    label?: string
+    tabIndex?: number
+    loading?: boolean
+}
+
+const RowActions = (props: RowActionsProps): JSX.Element => {
+    const { menuItems, label, tabIndex, loading } = props
+    const selectionActions = useContext(SelectionActionsContext)?.(props.rowId)
+    const lone = menuItems.length === 1 ? menuItems[0] : undefined
+    // A lone entry that opens a LIST is not an act: a button would have nothing to run, and the
+    // list behind it would be unreachable. It keeps the kebab. So does the menu of the ticked rows:
+    // a bare button would read as that row's own action.
+    const only = lone && !hasMenuChildren(lone) && !selectionActions ? lone : undefined
+    const keptFocus = useKeptFocus(!!only)
+    return (
+        <ActionCell {...keptFocus}>
+            {only ? (
+                // A menu with one entry costs a click to reveal what it always contains. The
+                // action itself takes the cell, keeping its icon, its tone and its disabled
+                // state — and its label becomes the button's tooltip and accessible name, so a
+                // screen reader still hears what it does rather than "More actions".
+                <SingleAction item={only} rowLabel={label} tabIndex={tabIndex} loading={loading} />
+            ) : (
+                <RowActionsMenu
+                    {...props}
+                    menuItems={selectionActions?.items ?? menuItems}
+                    label={selectionActions?.label ?? label}
+                />
+            )}
+        </ActionCell>
+    )
+}
+
+/** Keeps the focus in the cell when a tick swaps its bare button for a kebab, or back. */
+const useKeptFocus = (
+    isBareButton: boolean
+): { ref: RefObject<HTMLDivElement | null>; onFocus: () => void; onBlur: () => void } => {
+    const ref = useRef<HTMLDivElement | null>(null)
+    // React reports no blur for a control it removes, so this still says who had the focus
+    const hasFocus = useRef(false)
+    useLayoutEffect(() => {
+        const isFocusLost = document.activeElement === document.body
+        if (hasFocus.current && isFocusLost) {
+            ref.current?.querySelector('button')?.focus()
+        }
+    }, [isBareButton])
+    return {
+        ref,
+        onFocus: () => (hasFocus.current = true),
+        onBlur: () => (hasFocus.current = false)
+    }
+}
 
 const RowActionsMenu = ({
     rowId,
@@ -176,13 +210,7 @@ const RowActionsMenu = ({
     label,
     tabIndex,
     loading
-}: {
-    rowId: string
-    menuItems: TableMenuItem[]
-    label?: string
-    tabIndex?: number
-    loading?: boolean
-}): JSX.Element => {
+}: RowActionsProps): JSX.Element => {
     const { ContextMenu } = useTableSlots()
     // the table paints the row whose menu is showing; the kebab is how it learns which one
     const report = useContext(RowMenuReportContext)

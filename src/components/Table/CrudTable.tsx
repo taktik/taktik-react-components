@@ -14,9 +14,11 @@ import styled from 'styled-components'
 import {
     ALL_MATCHING_SELECTED,
     idsSelection,
+    isSelected,
     knownSelectedIds,
     NOTHING_SELECTED,
     selectedOnPage,
+    selectionSize,
     withPageSelection,
     type MatchingSelection
 } from '../../selection'
@@ -41,7 +43,12 @@ import {
     useGridPresentation,
     useSelectAllLabel
 } from './useGridPresentation'
-import { RowMenuReportContext } from './rowMenuContext'
+import {
+    RowMenuReportContext,
+    SelectionActionsContext,
+    type SelectionActions,
+    type SelectionActionsOfRow
+} from './rowMenuContext'
 import { useRowGestures } from './useRowGestures'
 
 /**
@@ -187,6 +194,11 @@ export interface CrudTableProps<R extends RowDefinition> {
     /** The selection this table reports outward, ids and handler together — see {@link CrudTableSelection}. */
     selection?: CrudTableSelection<R>
     /**
+     * The menu of the ticked rows. While several are ticked, the kebab and the right-click of a
+     * ticked row open it instead of the row's own; every other row keeps its own.
+     */
+    selectionActions?: SelectionActions
+    /**
      * The ONE row the page is showing beside the grid, painted as a picked row is — for a table that
      * opens one record at a time and therefore declares no `selection` and carries no checkbox column.
      * Its click is the consumer's `onRowPrimaryAction`, which is what sets this.
@@ -308,6 +320,7 @@ export const CrudTable = <R extends RowDefinition>({
     sorting,
     selectable,
     selection,
+    selectionActions,
     activeRowId,
     onRowPrimaryAction,
     paging,
@@ -529,6 +542,12 @@ export const CrudTable = <R extends RowDefinition>({
     const primaryAction =
         runDeclaredAction ?? (selectionEnabled && !expandable ? pickRow : undefined)
 
+    const severalTicked = selectionEnabled && selectionSize(picked, matchingTotal) > 1
+    const selectionActionsOf = useCallback<SelectionActionsOfRow>(
+        (rowId) => (severalTicked && isSelected(picked, rowId) ? selectionActions : undefined),
+        [severalTicked, picked, selectionActions]
+    )
+
     // The one place the house table answers a mouse: a click picks, expands or opens per the rule
     // above; RESTING on a value offers to copy it; a right-click opens the row's actions at the pointer.
     const {
@@ -542,7 +561,8 @@ export const CrudTable = <R extends RowDefinition>({
     } = useRowGestures<R>({
         columns,
         onRowPrimaryAction: primaryAction,
-        onRowTick: selectionEnabled ? tick : undefined
+        onRowTick: selectionEnabled ? tick : undefined,
+        selectionActionsOf
     })
 
     /**
@@ -699,14 +719,16 @@ export const CrudTable = <R extends RowDefinition>({
         // The provider is what lets a row's kebab — rendered by the consumer's column — tell this
         // table its menu is open, so the row is painted while the pointer is on the menu
         <RowMenuReportContext.Provider value={reportRowMenu}>
-            {band ? (
-                <WithBand>
-                    {band}
-                    {grid}
-                </WithBand>
-            ) : (
-                grid
-            )}
+            <SelectionActionsContext.Provider value={selectionActionsOf}>
+                {band ? (
+                    <WithBand>
+                        {band}
+                        {grid}
+                    </WithBand>
+                ) : (
+                    grid
+                )}
+            </SelectionActionsContext.Provider>
             {menu}
             {copyCue}
             {copiedBubble}

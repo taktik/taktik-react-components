@@ -101,6 +101,7 @@ export { ColumnType, FilterType } from './components/DataGrid/types'
 export type { ColumnDefinition, RowDefinition } from './components/DataGrid/types'
 export { ACTIONS_COLUMN_KEY, rowActionsColumn } from './components/Table/rowActions'
 export type { RowActionsColumnOptions } from './components/Table/rowActions'
+export type { SelectionActions } from './components/Table/rowMenuContext'
 export { FROZEN_COLUMNS_WIDTH, TruncatingCell, truncated } from './components/Table/gridCells'
 export { cappedTrack, flexTrack } from './components/DataGrid/layout/columnWidths'
 

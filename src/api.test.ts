@@ -139,6 +139,7 @@ const PUBLIC_TYPES = [
     'RenderCellProps',
     'RowActionsColumnOptions',
     'RowDefinition',
+    'SelectionActions',
     'SelectionClicks',
     'SelectionLabels',
     'SlotsProviderProps',

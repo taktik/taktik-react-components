@@ -219,6 +219,12 @@ headings below are from the period when the version was set by hand.
 
 ### Added
 
+- **`CrudTable` takes `selectionActions`**, the menu of the ticked rows (`SelectionActions`: its
+  `items`, and its `label`, which carries the count). While several rows are ticked, the kebab and
+  the right-click of a ticked row open it instead of the row's own, as a kebab even for one entry;
+  "Copy value" stays about the value clicked. Every other row keeps its own menu.
+- **`TableMenuSurfaceProps` has an optional `label`**, the accessible name of that menu when a
+  right-click opens it. A consumer's own `MenuSurface` slot names its list with it.
 - **A right-click on a value offers to copy it**, in the row's own menu, ahead of its delete; on a
   table with no row actions the menu holds that entry alone.
 - **An `ids` selection of `CrudTable` takes `isRowSelectable`** — the rows that may be picked. The

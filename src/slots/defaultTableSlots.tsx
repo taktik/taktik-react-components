@@ -365,6 +365,7 @@ const DefaultMenuSurface = ({
     menuItems,
     open,
     onClose,
+    label,
     anchorPosition
 }: TableMenuSurfaceProps): JSX.Element => (
     <Menu
@@ -374,6 +375,7 @@ const DefaultMenuSurface = ({
         // lands, where `'anchorEl'` with no element would put it in the window's top-left corner.
         anchorReference={anchorPosition ? 'anchorPosition' : 'none'}
         anchorPosition={anchorPosition}
+        slotProps={{ list: { 'aria-label': label } }}
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}>
         <MenuEntries menuItems={menuItems} onClose={onClose} />
     </Menu>
