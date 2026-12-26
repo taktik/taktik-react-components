@@ -164,6 +164,11 @@ headings below are from the period when the version was set by hand.
 
 ### Fixed
 
+- **A table keeps its place when its set of columns changes.** Choosing columns, or a page dropping
+  one as its details panel opens, makes a new grid, which started back at its first row. The
+  vertical place is now put back before the new grid is painted; a table handed another
+  `columnVisibilityKey` (`localStorageKey` on `DataGrid`) starts at the top. A consumer that kept
+  the scroll itself can drop that code.
 - **A click no longer leaves "Click to copy" armed under a pointer that has not moved.** The wait
   went on through the click, so in WebKit, where the page redrawn by that click reports no leave,
   the next click on the row copied its text instead of running the row's action.

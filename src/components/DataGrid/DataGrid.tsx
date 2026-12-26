@@ -36,6 +36,7 @@ import { VisibilityContext, VisibilityProvider } from './VisibilityProvider'
 import { draftColumns, draftRowClass, draftRows } from './draft'
 import { DEFAULT_ROW_HEIGHT } from './rowRhythm'
 import { useTableRuntime } from '../../TableProvider'
+import { useKeptScroll } from './hooks/useKeptScroll'
 import { useRowClicks, type DataGridRowGestures } from './hooks/useRowClicks'
 import { RowTickContext } from './SelectionCell'
 import {
@@ -342,8 +343,12 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
     onFill,
     isRowSelectionDisabled,
     rowKeyGetter,
+    tableKey,
     ...rest
-}: DataGridProps<R>): React.JSX.Element => {
+}: DataGridProps<R> & {
+    /** Which table this is: one mounted grid may be handed another table's rows. */
+    tableKey?: string
+}): React.JSX.Element => {
     const { gridKey } = useContext(VisibilityContext)
     const { reportRefresh } = useTableRuntime()
 
@@ -408,7 +413,7 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
     // ⚠ WHICH columns, not in which order: the keys are sorted before they are joined. rdg holds
     // its measured widths BY KEY, so a reorder leaves every one of them right and needs no fresh
     // measurement — and an order-sensitive key would throw the grid away and rebuild it on each
-    // step of a reorder (one per Alt+ArrowDown), losing the scroll position and every cell with it.
+    // step of a reorder (one per Alt+ArrowDown), losing the focus and every cell with it.
     //
     // A draft is a layout of its own too: its widths were measured against placeholder bars, so the
     // rows that replace it are measured afresh.
@@ -420,6 +425,9 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
                 .join('|') + (drafting ? ':draft' : ''),
         [finalColumns, drafting]
     )
+
+    const gridInstance = `${gridKey}:${columnsKey}`
+    const { gridBoxRef, onScrollCapture } = useKeptScroll(gridInstance, tableKey)
 
     const filtersEnabled = useMemo(
         () => finalColumns.some((col) => col.filterEnabled),
@@ -682,10 +690,13 @@ const DataGridBase = <R extends RowDefinition = RowDefinition>({
 
     return (
         <Container $endsPage={!pager}>
-            <div aria-busy={loading || undefined}>
+            <div
+                ref={gridBoxRef}
+                aria-busy={loading || undefined}
+                onScrollCapture={onScrollCapture}>
                 <RowTickContext.Provider value={tickRow}>
                     <Grid
-                        key={`${gridKey}:${columnsKey}`}
+                        key={gridInstance}
                         {...rowsSelection}
                         rowKeyGetter={
                             rowKeyGetter && !drafting
@@ -792,7 +803,13 @@ export const DataGrid = <R extends RowDefinition = RowDefinition>({
             reorderAnnouncement={reorderAnnouncement}
             resetLabel={resetLabel}
             visibilityFeatureDisabledFor={visibilityFeatureDisabledFor}>
-            <DataGridBase {...rest} columns={columns} filters={filters} setFilters={setFilters} />
+            <DataGridBase
+                {...rest}
+                columns={columns}
+                filters={filters}
+                setFilters={setFilters}
+                tableKey={localStorageKey}
+            />
         </VisibilityProvider>
     </FilterProvider>
 )
